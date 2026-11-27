@@ -1,0 +1,150 @@
+#!/usr/bin/env node
+/**
+ * @license
+ * Copyright 2026 AionUi (aionui.com)
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/**
+ * Bring upstream AionUi (iOfficeAI/AionUi) into this fork without losing the
+ * fork's own commits.
+ *
+ * Strategy: merge, never rebase. The fork branch keeps its commits and history
+ * as they are (nothing to force-push), and each sync is one merge commit. Git
+ * rerere is switched on so a conflict resolved once is replayed automatically
+ * on later syncs. Local `main` is fast-forwarded to mirror upstream.
+ *
+ * Usage (run on the fork branch, with a clean working tree):
+ *   node scripts/sync-upstream.mjs             merge upstream/main
+ *   node scripts/sync-upstream.mjs --release   merge the newest upstream release tag (vX.Y.Z)
+ *   node scripts/sync-upstream.mjs --ref <r>   merge any upstream ref or tag
+ *   node scripts/sync-upstream.mjs --dry-run   show what would come in, change nothing
+ *   node scripts/sync-upstream.mjs --verify    after merging: bun install, typecheck, tests
+ */
+
+import { spawnSync } from 'node:child_process';
+
+const UPSTREAM_URL = 'https://github.com/iOfficeAI/AionUi.git';
+const args = process.argv.slice(2);
+const has = (flag) => args.includes(flag);
+const valueOf = (flag) => {
+  const index = args.indexOf(flag);
+  return index >= 0 ? args[index + 1] : undefined;
+};
+
+function git(gitArgs, { allowFail = false } = {}) {
+  const result = spawnSync('git', gitArgs, { encoding: 'utf8' });
+  if (result.status !== 0 && !allowFail) {
+    console.error(`git ${gitArgs.join(' ')} failed:\n${result.stderr || result.stdout}`);
+    process.exit(1);
+  }
+  return { ok: result.status === 0, out: (result.stdout || '').trim(), err: (result.stderr || '').trim() };
+}
+
+function run(command, commandArgs) {
+  console.log(`\n> ${command} ${commandArgs.join(' ')}`);
+  const result = spawnSync(command, commandArgs, { stdio: 'inherit', shell: process.platform === 'win32' });
+  if (result.status !== 0) {
+    console.error(`\n${command} ${commandArgs.join(' ')} failed. The merge is committed; fix forward or undo with:`);
+    console.error('  git reset --hard ORIG_HEAD');
+    process.exit(result.status ?? 1);
+  }
+}
+
+// --- Preconditions -----------------------------------------------------------
+
+const branch = git(['rev-parse', '--abbrev-ref', 'HEAD']).out;
+if (branch === 'HEAD' || branch === 'main') {
+  console.error(`Check out the fork branch first (current: ${branch}). main only mirrors upstream.`);
+  process.exit(1);
+}
+if (git(['status', '--porcelain', '--untracked-files=no']).out) {
+  console.error('Commit or stash your changes first: the working tree has uncommitted changes.');
+  process.exit(1);
+}
+
+if (!git(['remote', 'get-url', 'upstream'], { allowFail: true }).ok) {
+  git(['remote', 'add', 'upstream', UPSTREAM_URL]);
+  console.log(`Added remote upstream -> ${UPSTREAM_URL}`);
+}
+git(['config', 'rerere.enabled', 'true']);
+git(['config', 'rerere.autoupdate', 'true']);
+
+console.log('Fetching upstream...');
+git(['fetch', 'upstream', '--tags', '--prune']);
+
+// --- Pick the target ---------------------------------------------------------
+
+let target = valueOf('--ref') ?? 'upstream/main';
+if (has('--release')) {
+  const tags = git(['tag', '--list', 'v*', '--merged', 'upstream/main', '--sort=-v:refname']).out.split('\n');
+  target = tags.find((tag) => /^v\d+\.\d+\.\d+$/.test(tag)) ?? '';
+  if (!target) {
+    console.error('No vX.Y.Z release tag found on upstream/main.');
+    process.exit(1);
+  }
+}
+if (!git(['rev-parse', '--verify', '--quiet', `${target}^{commit}`], { allowFail: true }).ok) {
+  console.error(`Unknown ref: ${target}`);
+  process.exit(1);
+}
+
+// Keep local main as a mirror of upstream/main (fast-forward only).
+const mainExists = git(['rev-parse', '--verify', '--quiet', 'refs/heads/main'], { allowFail: true }).ok;
+if (mainExists && git(['merge-base', '--is-ancestor', 'main', 'upstream/main'], { allowFail: true }).ok) {
+  if (!has('--dry-run')) git(['branch', '-f', 'main', 'upstream/main']);
+} else if (mainExists) {
+  console.warn('Note: local main has commits upstream does not; left it alone.');
+}
+
+const incoming = git(['rev-list', '--count', `HEAD..${target}`]).out;
+const forkOnly = git(['rev-list', '--count', '--no-merges', `${target}..HEAD`]).out;
+console.log(`\n${branch}: ${forkOnly} fork commit(s) kept, ${incoming} upstream commit(s) incoming from ${target}.`);
+if (incoming === '0') {
+  console.log('Already up to date.');
+  process.exit(0);
+}
+console.log(git(['log', '--oneline', '--no-merges', '-20', `HEAD..${target}`]).out);
+if (Number(incoming) > 20) console.log('...');
+
+if (has('--dry-run')) {
+  // Output: tree id, the conflicted paths, a blank line, then informational messages.
+  const preview = git(['merge-tree', '--write-tree', '--name-only', 'HEAD', target], { allowFail: true });
+  const [, ...rest] = preview.out.split('\n');
+  const blank = rest.indexOf('');
+  const conflicted = (blank >= 0 ? rest.slice(0, blank) : rest).join('\n');
+  console.log(preview.ok ? '\nDry run: merges cleanly.' : `\nDry run: conflicts expected in:\n${conflicted}`);
+  process.exit(0);
+}
+
+// --- Merge -------------------------------------------------------------------
+
+const before = git(['rev-parse', 'HEAD']).out;
+const merge = git(['merge', '--no-edit', '-m', `chore(fork): sync with ${target}`, target], { allowFail: true });
+if (!merge.ok) {
+  const unresolved = git(['diff', '--name-only', '--diff-filter=U']).out;
+  if (unresolved) {
+    console.error(`\nConflicts to resolve (rerere replayed any it already knew):\n${unresolved}`);
+    console.error('\nResolve them, then: git add <files> && git commit --no-edit');
+    console.error('Or give up on this sync: git merge --abort');
+    process.exit(1);
+  }
+  // rerere resolved every conflict and staged the result; finish the merge.
+  git(['commit', '--no-edit']);
+}
+console.log(`\nMerged ${target} into ${branch}. Undo with: git reset --hard ${before.slice(0, 10)}`);
+
+const changed = git(['diff', '--name-only', before, 'HEAD']).out.split('\n');
+const depsChanged = changed.some((file) => /(^|\/)(package\.json|bun\.lock)$/.test(file));
+
+if (has('--verify')) {
+  if (depsChanged) run('bun', ['install']);
+  run('bunx', ['tsc', '--noEmit']);
+  run('bun', ['run', 'test']);
+  console.log('\nVerified: typecheck and tests pass.');
+} else {
+  console.log('\nNext:');
+  if (depsChanged) console.log('  bun install            # dependencies changed upstream');
+  console.log('  bunx tsc --noEmit && bun run test');
+  console.log('  then rebuild the app as usual');
+}
