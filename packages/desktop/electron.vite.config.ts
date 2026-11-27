@@ -156,6 +156,9 @@ export default defineConfig(({ mode }) => {
         // Discontinued-build fork flag (see discontinuedBuild.ts). Only AionUi's
         // final `-final` tag build sets IS_DISCONTINUED_BUILD=true in CI.
         'process.env.IS_DISCONTINUED_BUILD': JSON.stringify(process.env.IS_DISCONTINUED_BUILD === 'true'),
+        // Personal fork: never offer upstream AionUi updates over this custom build.
+        // Build with AIONUI_ENABLE_UPSTREAM_UPDATES=true to restore the updater.
+        'process.env.AIONUI_FORK_BUILD': JSON.stringify(process.env.AIONUI_ENABLE_UPSTREAM_UPDATES !== 'true'),
       },
     },
 
