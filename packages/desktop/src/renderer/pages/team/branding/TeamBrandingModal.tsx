@@ -5,7 +5,7 @@
  */
 
 import { Button, ColorPicker, Message, Modal, Upload } from '@arco-design/web-react';
-import { Delete, Upload as UploadIcon } from '@icon-park/react';
+import { Delete, UploadPicture } from '@icon-park/react';
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -112,7 +112,7 @@ const TeamBrandingModal: React.FC<TeamBrandingModalProps> = ({ team, visible, on
                 if (file.originFile) void handleLogo(file.originFile);
               }}
             >
-              <Button size='small' loading={loadingLogo} icon={<UploadIcon theme='outline' size='14' />}>
+              <Button size='small' loading={loadingLogo} icon={<UploadPicture theme='outline' size='14' />}>
                 {draft.logo ? t('team.branding.replaceLogo', 'Replace') : t('team.branding.uploadLogo', 'Upload image')}
               </Button>
             </Upload>
