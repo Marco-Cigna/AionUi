@@ -148,6 +148,56 @@ export function parseClaudeRateLimits(rateLimits: unknown, nowMs: number): Usage
   return windows;
 }
 
+/** `/usage` limit kinds mapped to the status-line `rate_limits` keys. */
+const USAGE_REPORT_KINDS: Record<string, string> = {
+  session: 'five_hour',
+  weekly_all: 'seven_day',
+};
+
+/**
+ * Extract plan limits from the stream-json output of `claude -p /usage`.
+ *
+ * Claude Code only pipes `rate_limits` to an interactive status line, so
+ * sessions AionUi runs headlessly never report them. The `/usage` local command
+ * reports the same account-level limits (no model call) in the `usage_report`
+ * of its synthetic assistant message. Returns them in the status-line
+ * `rate_limits` shape so `parseClaudeRateLimits` reads both sources, or null
+ * when the output holds no limits (e.g. an API-key login, which has no plan).
+ */
+export function parseClaudeUsageReport(streamJson: string): JsonObject | null {
+  for (const line of streamJson.split(/\r?\n/)) {
+    if (!line.includes('"usage_report"')) continue;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (!isObject(parsed) || !isObject(parsed.usage_report)) continue;
+    const rateLimits = parsed.usage_report.rate_limits;
+    if (!isObject(rateLimits) || !Array.isArray(rateLimits.limits)) continue;
+
+    const result: JsonObject = {};
+    for (const limit of rateLimits.limits) {
+      if (!isObject(limit) || typeof limit.kind !== 'string') continue;
+      const key = USAGE_REPORT_KINDS[limit.kind];
+      const percent = asNumber(limit.percent);
+      if (!key || percent === undefined) continue;
+      result[key] = { used_percentage: percent, resets_at: limit.resets_at };
+    }
+    const extra = rateLimits.extra_usage;
+    if (isObject(extra) && extra.is_enabled === true) {
+      const utilization = asNumber(extra.utilization);
+      // Report the share only: the units of `used_credits` are not documented.
+      if (utilization !== undefined) {
+        result.spend_limit = { used_percentage: utilization, period: 'monthly' };
+      }
+    }
+    return Object.keys(result).length > 0 ? result : null;
+  }
+  return null;
+}
+
 /**
  * Parse Claude Code's `prompt_cache` object. `warm` is re-evaluated against the
  * expiry time so a cache that expired after the last status-line write reads cold.

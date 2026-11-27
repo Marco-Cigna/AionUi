@@ -10,6 +10,7 @@ import {
   findLastCodexRateLimits,
   parseClaudeRateLimits,
   parseClaudeSessionFile,
+  parseClaudeUsageReport,
   parseCodexRateLimits,
   parseCompactionLog,
   parsePromptCache,
@@ -150,5 +151,69 @@ describe('Claude Code status-line data', () => {
     });
     expect(session?.compactions).toEqual([{ session_id: 's1', trigger: 'auto', at_ms: NOW - 1000, cwd: undefined }]);
     expect(parseClaudeSessionFile({ cwd: 'x' }, NOW, [])).toBeNull();
+  });
+});
+
+// Shape copied from the stream-json output of `claude -p /usage` (Claude Code 2.1.316).
+const usageReportLines = (rateLimits: unknown) =>
+  [
+    JSON.stringify({ type: 'system', subtype: 'init', session_id: 'probe' }),
+    JSON.stringify({
+      type: 'assistant',
+      message: {
+        model: '<synthetic>',
+        role: 'assistant',
+        content: [{ type: 'text', text: 'Current session: 28% used' }],
+      },
+      local_command_run: { command: 'usage', args: '' },
+      usage_report: { session: { total_cost_usd: 0, model_usage: {} }, rate_limits: rateLimits },
+    }),
+    JSON.stringify({ type: 'result', subtype: 'success', total_cost_usd: 0, local_command: 'usage' }),
+  ].join('\n');
+
+describe('Claude Code /usage report', () => {
+  const limits = [
+    { kind: 'session', group: 'session', percent: 28, resets_at: '2026-11-27T16:50:00.107687+00:00', is_active: false },
+    {
+      kind: 'weekly_all',
+      group: 'weekly',
+      percent: 76,
+      resets_at: '2026-11-28T09:00:00.107706+00:00',
+      is_active: true,
+    },
+    { kind: 'weekly_unknown', group: 'weekly', percent: 10, resets_at: null },
+  ];
+
+  it('maps /usage limits onto the status-line rate_limits shape', () => {
+    const rateLimits = parseClaudeUsageReport(
+      usageReportLines({ limits, extra_usage: { is_enabled: false, utilization: null } })
+    );
+    expect(rateLimits).toEqual({
+      five_hour: { used_percentage: 28, resets_at: '2026-11-27T16:50:00.107687+00:00' },
+      seven_day: { used_percentage: 76, resets_at: '2026-11-28T09:00:00.107706+00:00' },
+    });
+    expect(parseClaudeRateLimits(rateLimits, NOW)).toEqual([
+      { id: 'five_hour', used_percent: 28, window_minutes: 300, resets_at_ms: Date.parse('2026-11-27T16:50:00.107Z') },
+      {
+        id: 'seven_day',
+        used_percent: 76,
+        window_minutes: 10080,
+        resets_at_ms: Date.parse('2026-11-28T09:00:00.107Z'),
+      },
+    ]);
+  });
+
+  it('adds the extra-usage share when extra usage is enabled', () => {
+    const rateLimits = parseClaudeUsageReport(
+      usageReportLines({ limits: [], extra_usage: { is_enabled: true, utilization: 42, used_credits: 1234 } })
+    );
+    expect(rateLimits).toEqual({ spend_limit: { used_percentage: 42, period: 'monthly' } });
+  });
+
+  it('returns null when the output holds no plan limits', () => {
+    expect(parseClaudeUsageReport('')).toBeNull();
+    expect(parseClaudeUsageReport('{"usage_report": broken')).toBeNull();
+    expect(parseClaudeUsageReport(usageReportLines({ limits: [] }))).toBeNull();
+    expect(parseClaudeUsageReport(usageReportLines(undefined))).toBeNull();
   });
 });

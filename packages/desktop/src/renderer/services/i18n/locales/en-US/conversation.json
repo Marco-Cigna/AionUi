@@ -811,7 +811,7 @@
     "updatedAgo": "updated {{time}} ago",
     "noLimits": "No plan limits reported",
     "credits": "Credits: {{balance}}",
-    "claudeEmpty": "Shows after Claude Code reports usage (status line)",
+    "claudeEmpty": "Shows after AionUi reads your Claude Code plan usage",
     "codexEmpty": "Shows after your next Codex message",
     "desktopOnly": "Plan limits are available in the desktop app"
   }

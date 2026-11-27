@@ -56,6 +56,8 @@ describe('readUsageLimits', () => {
     // The newest file has no rate limits yet (fresh session) — fall back to the next one.
     await writeFile(path.join(newer, 'rollout-b.jsonl'), '{"type":"session_meta"}\n');
     await writeFile(path.join(newer, 'rollout-c.jsonl'), `${rateLimitsLine(33)}\n`);
+    // Pin every mtime: a real "now" mtime would make the older rollout the newest after NOW.
+    await utimes(path.join(older, 'rollout-a.jsonl'), new Date(NOW - 86_400_000), new Date(NOW - 86_400_000));
     await utimes(path.join(newer, 'rollout-b.jsonl'), new Date(NOW), new Date(NOW));
     await utimes(path.join(newer, 'rollout-c.jsonl'), new Date(NOW - 5000), new Date(NOW - 5000));
 

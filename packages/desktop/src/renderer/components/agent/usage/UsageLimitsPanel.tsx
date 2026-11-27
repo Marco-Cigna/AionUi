@@ -146,7 +146,7 @@ const UsageLimitsPanel: React.FC<UsageLimitsPanelProps> = ({ collapsed, siderToo
             title='Claude Code'
             snapshot={data?.claude}
             now={now}
-            emptyHint={t('conversation.usage.claudeEmpty', 'Shows after Claude Code reports usage (status line)')}
+            emptyHint={t('conversation.usage.claudeEmpty', 'Shows after AionUi reads your Claude Code plan usage')}
           />
           <AgentLimits
             title='Codex'

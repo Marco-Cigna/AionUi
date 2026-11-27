@@ -6,7 +6,8 @@
 
 import { ipcBridge } from '@/common';
 import type { UsageLimitsResponse } from '@/common/types/provider/usageLimits';
-import { readUsageLimits } from './usageLimitsReader';
+import { createClaudeUsageProbe, isClaudeUsageProbeEnabled, runClaudeUsageCommand } from './claudeUsageProbe';
+import { defaultUsageLimitsPaths, readUsageLimits } from './usageLimitsReader';
 
 /** Several windows poll at once; share one read per short interval. */
 const CACHE_MS = 5_000;
@@ -18,7 +19,21 @@ let cached: { at: number; value: Promise<UsageLimitsResponse> } | null = null;
  * process reads the agents' local usage files and returns a snapshot.
  */
 export function initUsageLimitsBridge(): void {
+  const claudeProbe = isClaudeUsageProbeEnabled()
+    ? createClaudeUsageProbe({
+        usageDir: defaultUsageLimitsPaths().claudeUsageDir,
+        now: Date.now,
+        run: runClaudeUsageCommand,
+      })
+    : null;
+
   ipcBridge.usageLimits.get.provider(() => {
+    // Refresh Claude plan limits in the background while the renderer polls;
+    // the next poll after it finishes reads the new data.
+    void claudeProbe?.maybeRefresh().then((updated) => {
+      if (updated) cached = null;
+    });
+
     const now = Date.now();
     if (!cached || now - cached.at > CACHE_MS) {
       cached = {
