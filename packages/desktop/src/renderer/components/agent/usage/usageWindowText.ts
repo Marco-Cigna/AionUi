@@ -16,7 +16,11 @@ type Translate = ReturnType<typeof useTranslation>['t'];
 export function windowLabel(window: UsageLimitWindow, t: Translate): string {
   if (window.id === 'spend') return t('conversation.usage.spendLimit', 'Spend limit');
   const minutes = window.window_minutes;
-  if (window.model) return t('conversation.usage.modelWeekly', '{{model}} weekly', { model: window.model });
+  if (window.model) {
+    return minutes === 300
+      ? t('conversation.usage.modelFiveHour', '{{model}} 5-hour', { model: window.model })
+      : t('conversation.usage.modelWeekly', '{{model}} weekly', { model: window.model });
+  }
   if (minutes === 300 || window.id === 'five_hour') return t('conversation.usage.fiveHour', '5-hour');
   if (minutes === 10080 || window.id === 'seven_day') return t('conversation.usage.weekly', 'Weekly');
   if (minutes) return formatDurationShort(minutes * 60_000);

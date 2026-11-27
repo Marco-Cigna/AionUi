@@ -110,7 +110,11 @@ const UsageLimitsPanel: React.FC<UsageLimitsPanelProps> = ({ collapsed, siderToo
   }, [expanded]);
 
   const today = tracker.daily[localDateKey(now)];
-  const peak = peakPercent(data?.claude_swap ? activeSwapAccount(data.claude_swap) : data?.claude, data?.codex);
+  const peak = peakPercent(
+    data?.claude_swap ? activeSwapAccount(data.claude_swap) : data?.claude,
+    data?.codex,
+    data?.antigravity
+  );
 
   const body = (
     <div className='flex flex-col gap-10px'>
@@ -132,6 +136,9 @@ const UsageLimitsPanel: React.FC<UsageLimitsPanelProps> = ({ collapsed, siderToo
             now={now}
             emptyHint={t('conversation.usage.codexEmpty', 'Shows after your next Codex message')}
           />
+          {data?.antigravity && (
+            <AgentLimits title='Antigravity (Gemini)' snapshot={data.antigravity} now={now} emptyHint='' />
+          )}
         </>
       ) : (
         <div className='text-11px leading-16px text-t-tertiary'>

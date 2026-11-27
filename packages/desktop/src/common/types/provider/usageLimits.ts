@@ -55,7 +55,7 @@ export type CompactionEvent = {
   at_ms: number;
 };
 
-export type AgentUsageSource = 'claude' | 'codex';
+export type AgentUsageSource = 'claude' | 'codex' | 'antigravity';
 
 export type AgentUsageSnapshot = {
   source: AgentUsageSource;
@@ -125,6 +125,8 @@ export type UsageLimitsResponse = {
   /** Claude accounts from claude-swap; when present, the panel shows these instead of `claude`. */
   claude_swap?: ClaudeSwapSnapshot;
   codex?: AgentUsageSnapshot;
+  /** Antigravity (`agy`, Gemini) limits per model group; absent when agy is not installed. */
+  antigravity?: AgentUsageSnapshot;
   /** Human-readable reasons a source could not be read (missing files are not errors). */
   errors: string[];
 };

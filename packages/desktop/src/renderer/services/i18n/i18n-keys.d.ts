@@ -847,6 +847,7 @@ export type I18nKey =
   | 'conversation.usage.estimated'
   | 'conversation.usage.fiveHour'
   | 'conversation.usage.hitRatio'
+  | 'conversation.usage.modelFiveHour'
   | 'conversation.usage.modelWeekly'
   | 'conversation.usage.noApiToday'
   | 'conversation.usage.noLimits'

@@ -4,8 +4,12 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import os from 'node:os';
+import path from 'node:path';
+
 import { ipcBridge } from '@/common';
 import type { ClaudeSwapSnapshot, UsageLimitsResponse } from '@/common/types/provider/usageLimits';
+import { createAntigravityUsage, isAntigravityUsageEnabled, runAgy } from './antigravityUsage';
 import { createClaudeSwapClient, isClaudeSwapEnabled, runCswap } from './claudeSwap';
 import { createClaudeUsageProbe, isClaudeUsageProbeEnabled, runClaudeUsageCommand } from './claudeUsageProbe';
 import { defaultUsageLimitsPaths, readUsageLimits } from './usageLimitsReader';
@@ -34,6 +38,13 @@ export function initUsageLimitsBridge(): void {
         usageDir: defaultUsageLimitsPaths().claudeUsageDir,
         now: Date.now,
         run: runClaudeUsageCommand,
+      })
+    : null;
+  const antigravity = isAntigravityUsageEnabled()
+    ? createAntigravityUsage({
+        workDir: path.join(os.homedir(), '.aionui-usage', 'antigravity'),
+        now: Date.now,
+        run: runAgy,
       })
     : null;
   let lastSwap: ClaudeSwapSnapshot | null = null;
@@ -65,7 +76,12 @@ export function initUsageLimitsBridge(): void {
         if (updated) cached = null;
       });
     }
-    return swap ? { ...limits, claude_swap: swap } : limits;
+    // Antigravity answers in a few seconds; show its limits from the next poll on.
+    void antigravity?.maybeRefresh().then((updated) => {
+      if (updated) cached = null;
+    });
+    const gemini = antigravity?.current();
+    return { ...limits, ...(swap ? { claude_swap: swap } : {}), ...(gemini ? { antigravity: gemini } : {}) };
   };
 
   ipcBridge.usageLimits.get.provider(() => {

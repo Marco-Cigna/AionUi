@@ -814,6 +814,7 @@
     "claudeEmpty": "Shows after AionUi reads your Claude Code plan usage",
     "codexEmpty": "Shows after your next Codex message",
     "modelWeekly": "{{model}} weekly",
+    "modelFiveHour": "{{model}} 5-hour",
     "swapSource": "via claude-swap",
     "swapActive": "Active",
     "swapSwitch": "Switch",
