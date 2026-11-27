@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { Fire } from '@icon-park/react';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import useSWR from 'swr';
@@ -12,7 +13,7 @@ import type { TokenUsageData } from '@/common/config/storage';
 import { getConversationOrNull } from '@/renderer/pages/conversation/utils/conversationCache';
 import ContextUsageIndicator, { formatCostAmount, formatTokenCount } from './ContextUsageIndicator';
 import { localDateKey, resolveCacheState } from './conversationUsageTracker';
-import { formatCountdown, formatDurationShort, formatPercentWhole } from './usageFormat';
+import { formatCountdown, formatDurationShort, formatPercentWhole, SEVERITY_COLOR, usageSeverity } from './usageFormat';
 import UsageMeter from './UsageMeter';
 import { useNow, useTrackConversationUsage, useUsageLimits, useUsageTracker } from './usageStores';
 
@@ -22,9 +23,10 @@ type ConversationUsageIndicatorProps = {
   context_limit: number;
 };
 
-const CACHE_DOT_COLOR: Record<'hot' | 'cold', string> = {
-  hot: 'rgb(var(--success-6))',
-  cold: 'var(--color-text-4)',
+/** Hot: a warm, filled flame. Cold: a muted outline, so the two read apart at a glance. */
+const CACHE_COLOR: Record<'hot' | 'cold', string> = {
+  hot: 'rgb(var(--warning-6))',
+  cold: 'var(--color-text-3)',
 };
 
 /**
@@ -142,13 +144,47 @@ const ConversationUsageIndicator: React.FC<ConversationUsageIndicatorProps> = ({
     </div>
   );
 
-  const badge =
-    cache.state === 'unknown' ? undefined : (
+  // Always visible beside the ring: how much context is left before 100%, and the cache state.
+  const leftPercent = contextPercent !== undefined ? Math.max(0, 100 - contextPercent) : undefined;
+  const severity = usageSeverity(contextPercent ?? 0);
+  const cacheLabel =
+    cache.state === 'hot'
+      ? cache.expires_at_ms !== undefined
+        ? t('conversation.usage.cacheHotShort', 'Hot {{time}}', { time: formatCountdown(cache.expires_at_ms - now) })
+        : t('conversation.usage.cacheHot', 'Hot')
+      : t('conversation.usage.cacheColdShort', 'Cold');
+  const label =
+    leftPercent === undefined && cache.state === 'unknown' ? undefined : (
       <span
-        data-testid={`usage-cache-dot-${cache.state}`}
-        className='absolute top-5px end-5px size-6px rd-full pointer-events-none'
-        style={{ background: CACHE_DOT_COLOR[cache.state], boxShadow: '0 0 0 1.5px var(--color-bg-1)' }}
-      />
+        className='flex items-center gap-8px pe-6px text-11px leading-16px tabular-nums whitespace-nowrap'
+        data-testid='usage-inline-label'
+      >
+        {leftPercent !== undefined && (
+          <span
+            data-testid='usage-context-left'
+            style={{ color: severity === 'normal' ? 'var(--color-text-2)' : SEVERITY_COLOR[severity] }}
+          >
+            {t('conversation.usage.contextLeft', '{{percent}} left', {
+              percent: formatPercentWhole(leftPercent, locale),
+            })}
+          </span>
+        )}
+        {cache.state !== 'unknown' && (
+          <span
+            data-testid={`usage-cache-${cache.state}`}
+            className='flex items-center gap-2px'
+            style={{ color: CACHE_COLOR[cache.state] }}
+          >
+            <Fire
+              theme={cache.state === 'hot' ? 'filled' : 'outline'}
+              size='12'
+              fill='currentColor'
+              style={{ lineHeight: 0 }}
+            />
+            {cacheLabel}
+          </span>
+        )}
+      </span>
     );
 
   return (
@@ -156,7 +192,7 @@ const ConversationUsageIndicator: React.FC<ConversationUsageIndicatorProps> = ({
       tokenUsage={tokenUsage}
       context_limit={context_limit}
       extraDetails={extraDetails}
-      badge={badge}
+      label={label}
     />
   );
 };

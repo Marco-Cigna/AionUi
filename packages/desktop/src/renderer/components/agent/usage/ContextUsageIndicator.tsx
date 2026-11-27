@@ -25,6 +25,8 @@ interface ContextUsageIndicatorProps {
   extraDetails?: React.ReactNode;
   /** Small status dot overlaid on the ring's corner (e.g. prompt-cache hot/cold). */
   badge?: React.ReactNode;
+  /** Always-visible text beside the ring (e.g. context left, cache state); hovering it opens the popover too. */
+  label?: React.ReactNode;
 }
 
 const ContextUsageIndicator: React.FC<ContextUsageIndicatorProps> = ({
@@ -34,6 +36,7 @@ const ContextUsageIndicator: React.FC<ContextUsageIndicatorProps> = ({
   size = 20,
   extraDetails,
   badge,
+  label,
 }) => {
   const { t, i18n } = useTranslation();
   const locale = i18n.language;
@@ -162,40 +165,44 @@ const ContextUsageIndicator: React.FC<ContextUsageIndicatorProps> = ({
     </div>
   );
 
-  return (
-    <Popover content={popoverContent} position='top' trigger='hover' className='context-usage-popover'>
-      <div
-        className={`context-usage-indicator relative cursor-pointer flex items-center justify-center ${className}`}
-        style={{ width: 32, height: 32 }}
-      >
-        {badge}
-        <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} style={{ transform: 'rotate(-90deg)' }}>
-          {/* 背景圆环 */}
+  const ring = (
+    <div
+      className={`context-usage-indicator relative cursor-pointer flex items-center justify-center ${label ? 'shrink-0' : className}`}
+      style={{ width: 32, height: 32 }}
+    >
+      {badge}
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} style={{ transform: 'rotate(-90deg)' }}>
+        {/* 背景圆环 */}
+        <circle cx={size / 2} cy={size / 2} r={radius} fill='none' stroke={getTrackColor()} strokeWidth={strokeWidth} />
+        {/* 进度圆环 — only when the denominator is known; otherwise the hollow track alone signals "count available, window unknown" */}
+        {hasWindow && (
           <circle
             cx={size / 2}
             cy={size / 2}
             r={radius}
             fill='none'
-            stroke={getTrackColor()}
+            stroke={getStrokeColor()}
             strokeWidth={strokeWidth}
+            strokeLinecap='round'
+            strokeDasharray={circumference}
+            strokeDashoffset={strokeDashoffset}
+            style={{ transition: 'stroke-dashoffset 0.3s ease, stroke 0.3s ease' }}
           />
-          {/* 进度圆环 — only when the denominator is known; otherwise the hollow track alone signals "count available, window unknown" */}
-          {hasWindow && (
-            <circle
-              cx={size / 2}
-              cy={size / 2}
-              r={radius}
-              fill='none'
-              stroke={getStrokeColor()}
-              strokeWidth={strokeWidth}
-              strokeLinecap='round'
-              strokeDasharray={circumference}
-              strokeDashoffset={strokeDashoffset}
-              style={{ transition: 'stroke-dashoffset 0.3s ease, stroke 0.3s ease' }}
-            />
-          )}
-        </svg>
-      </div>
+        )}
+      </svg>
+    </div>
+  );
+
+  return (
+    <Popover content={popoverContent} position='top' trigger='hover' className='context-usage-popover'>
+      {label ? (
+        <div className={`flex items-center cursor-pointer ${className}`}>
+          {ring}
+          {label}
+        </div>
+      ) : (
+        ring
+      )}
     </Popover>
   );
 };
