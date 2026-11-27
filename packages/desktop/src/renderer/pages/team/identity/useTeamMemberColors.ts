@@ -6,6 +6,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import type { TeamAssistant } from '@/common/types/team/teamTypes';
+import { useTeamBranding } from '../branding/useTeamBranding';
 import { assignMemberColors, memberColorValue } from './teamMemberColors';
 
 const storageKey = (team_id: string): string => `team-member-colors-${team_id}`;
@@ -69,11 +70,21 @@ export function useTeamMemberColors(team_id: string, assistants: TeamAssistant[]
     return index;
   }, [assistants]);
 
-  return useMemo(
-    () => ({
-      colorOf: (slot_id) => memberColorValue(colorMap, slot_id),
-      colorOfConversation: (conversation_id) => memberColorValue(colorMap, conversationToSlot[conversation_id ?? '']),
-    }),
-    [colorMap, conversationToSlot]
-  );
+  // User branding: explicit member colors win; otherwise the leader takes the team color.
+  const { branding } = useTeamBranding(team_id);
+  const leaderSlot = useMemo(() => assistants.find((a) => a.role === 'leader')?.slot_id, [assistants]);
+
+  return useMemo(() => {
+    const resolve = (slot_id: string | undefined): string => {
+      const target = slot_id && slot_id in colorMap ? slot_id : leaderSlot;
+      const override = target ? branding.member_colors?.[target] : undefined;
+      if (override) return override;
+      if (branding.color && target === leaderSlot) return branding.color;
+      return memberColorValue(colorMap, slot_id);
+    };
+    return {
+      colorOf: resolve,
+      colorOfConversation: (conversation_id) => resolve(conversationToSlot[conversation_id ?? '']),
+    };
+  }, [branding, colorMap, conversationToSlot, leaderSlot]);
 }

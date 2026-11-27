@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { EditOne, FolderClose, Peoples, Plus, Pushpin, Right } from '@icon-park/react';
+import { EditOne, FolderClose, Peoples, Platte, Plus, Pushpin, Right } from '@icon-park/react';
 import { Input, Message, Modal, Spin, Tooltip } from '@arco-design/web-react';
 import classNames from 'classnames';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -17,6 +17,8 @@ import { blurActiveElement } from '@renderer/utils/ui/focus';
 import { useTeamList } from '@renderer/pages/team/hooks/useTeamList';
 import { useSiderTeamBadges } from '@renderer/pages/team/hooks/useSiderTeamBadges';
 import TeamCreateModal from '@renderer/pages/team/components/TeamCreateModal';
+import TeamLogo from '@renderer/pages/team/branding/TeamLogo';
+import TeamBrandingModal from '@renderer/pages/team/branding/TeamBrandingModal';
 import { ipcBridge } from '@/common';
 import SiderItem from './SiderItem';
 import type { SiderMenuItem } from './SiderItem';
@@ -67,6 +69,9 @@ const TeamSiderSection: React.FC<TeamSiderSectionProps> = ({
       return next;
     });
   }, []);
+
+  const [brandingTeamId, setBrandingTeamId] = useState<string | null>(null);
+  const brandingTeam = useMemo(() => teams.find((team) => team.id === brandingTeamId) ?? null, [teams, brandingTeamId]);
 
   const [renameVisible, setRenameVisible] = useState(false);
   const [renameId, setRenameId] = useState<string | null>(null);
@@ -154,13 +159,20 @@ const TeamSiderSection: React.FC<TeamSiderSectionProps> = ({
                         <Spin size={16} />
                       </span>
                     ) : (
-                      <Peoples
-                        data-testid={`collapsed-team-icon-${team.id}`}
-                        data-icon-fill={iconColors.primary}
-                        theme='outline'
-                        size='16'
-                        fill={iconColors.primary}
-                        style={{ lineHeight: 0 }}
+                      <TeamLogo
+                        team_id={team.id}
+                        size={18}
+                        testId={`collapsed-team-logo-${team.id}`}
+                        fallback={
+                          <Peoples
+                            data-testid={`collapsed-team-icon-${team.id}`}
+                            data-icon-fill={iconColors.primary}
+                            theme='outline'
+                            size='16'
+                            fill={iconColors.primary}
+                            style={{ lineHeight: 0 }}
+                          />
+                        }
                       />
                     )}
                     {(teamBadgeCounts.get(team.id) ?? 0) > 0 && (
@@ -231,6 +243,11 @@ const TeamSiderSection: React.FC<TeamSiderSectionProps> = ({
                   label: t('team.sider.rename'),
                 },
                 {
+                  key: 'customize',
+                  icon: <Platte theme='outline' size='14' />,
+                  label: t('team.branding.menu', 'Customize'),
+                },
+                {
                   key: 'archive',
                   icon: <FolderClose theme='outline' size='14' />,
                   label: t('team.sider.archive'),
@@ -247,12 +264,19 @@ const TeamSiderSection: React.FC<TeamSiderSectionProps> = ({
                           <Spin size={16} />
                         </span>
                       ) : (
-                        <Peoples
-                          data-testid={`team-icon-${team.id}`}
-                          theme='outline'
-                          size='16'
-                          fill='currentColor'
-                          style={{ lineHeight: 0 }}
+                        <TeamLogo
+                          team_id={team.id}
+                          size={16}
+                          testId={`team-logo-${team.id}`}
+                          fallback={
+                            <Peoples
+                              data-testid={`team-icon-${team.id}`}
+                              theme='outline'
+                              size='16'
+                              fill='currentColor'
+                              style={{ lineHeight: 0 }}
+                            />
+                          }
                         />
                       )
                     }
@@ -267,6 +291,8 @@ const TeamSiderSection: React.FC<TeamSiderSectionProps> = ({
                         setRenameId(team.id);
                         setRenameName(team.name);
                         setRenameVisible(true);
+                      } else if (key === 'customize') {
+                        setBrandingTeamId(team.id);
                       } else if (key === 'archive') {
                         void handleArchiveTeam(team.id);
                       }
@@ -286,6 +312,7 @@ const TeamSiderSection: React.FC<TeamSiderSectionProps> = ({
             })}
         </div>
       )}
+      <TeamBrandingModal team={brandingTeam} visible={brandingTeam !== null} onClose={() => setBrandingTeamId(null)} />
       <TeamCreateModal
         visible={createTeamVisible}
         onClose={() => setCreateTeamVisible(false)}

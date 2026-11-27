@@ -70,6 +70,7 @@ vi.mock('@renderer/components/layout/Sider/SiderItem', async () => {
 });
 
 vi.mock('@renderer/pages/team/components/TeamCreateModal', () => ({ default: () => null }));
+vi.mock('@renderer/pages/team/branding/TeamBrandingModal', () => ({ default: () => null }));
 vi.mock('@renderer/utils/ui/siderTooltip', () => ({ cleanupSiderTooltips: vi.fn() }));
 vi.mock('@renderer/utils/ui/focus', () => ({ blurActiveElement: vi.fn() }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
@@ -110,6 +111,7 @@ vi.mock('@icon-park/react', async () => {
     FolderClose: icon('FolderClose'),
     EditOne: icon('EditOne'),
     Peoples: icon('Peoples'),
+    Platte: icon('Platte'),
     Plus: icon('Plus'),
     Pushpin: icon('Pushpin'),
     Right: icon('Right'),

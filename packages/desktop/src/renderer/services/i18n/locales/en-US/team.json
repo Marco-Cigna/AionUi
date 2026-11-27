@@ -189,5 +189,28 @@
       "idle_notification": "Idle notice",
       "shutdown_request": "Shutdown request"
     }
+  },
+  "branding": {
+    "menu": "Customize",
+    "title": "Customize team",
+    "save": "Save",
+    "cancel": "Cancel",
+    "saved": "Team style saved",
+    "saveFailed": "Couldn't save — local storage is full",
+    "logo": "Logo",
+    "uploadLogo": "Upload image",
+    "replaceLogo": "Replace",
+    "removeLogo": "Remove",
+    "logoHint": "Square images work best. Stored on this device only.",
+    "logoTooLarge": "Image is larger than 5 MB",
+    "logoNotImage": "Choose an image file",
+    "logoFailed": "Couldn't read that image",
+    "teamColor": "Team color",
+    "teamColorHint": "Used for the sidebar icon, the header and the leader’s messages.",
+    "useDefault": "Use default",
+    "memberColors": "Member colors",
+    "leader": "Leader",
+    "auto": "Auto",
+    "reset": "Reset"
   }
 }

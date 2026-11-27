@@ -1,5 +1,5 @@
 import { Button, Dropdown, Menu, Message, Modal, Spin, Tooltip } from '@arco-design/web-react';
-import { FullScreen, Left, MoreOne, OffScreen, Peoples, Right } from '@icon-park/react';
+import { FullScreen, Left, MoreOne, OffScreen, Peoples, Platte, Right } from '@icon-park/react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import useSWR, { useSWRConfig } from 'swr';
@@ -33,6 +33,8 @@ import { useTeamViewMode } from './hooks/useTeamViewMode';
 import { useTeamWarmup, type TeamWarmupMemberState, type TeamWarmupPhase } from './hooks/useTeamWarmup';
 import { TeamTabsProvider, useTeamTabs } from './hooks/TeamTabsContext';
 import { TeamIdentityProvider } from './identity/TeamIdentityContext';
+import TeamLogo from './branding/TeamLogo';
+import TeamBrandingModal from './branding/TeamBrandingModal';
 import { TeamPermissionProvider, useTeamPermission } from './hooks/TeamPermissionContext';
 import { useTeamSession } from './hooks/useTeamSession';
 import { useTeamRunView, type TeamRunViewState } from './hooks/useTeamRunView';
@@ -546,6 +548,7 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
   const assistantRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const [showLeftArrow, setShowLeftArrow] = useState(false);
   const [showRightArrow, setShowRightArrow] = useState(false);
+  const [brandingVisible, setBrandingVisible] = useState(false);
   // 视图模式（并行/单聊），按团队记忆。单聊 = 全屏当前选中成员。
   const [viewMode, setViewMode] = useTeamViewMode(team.id);
   const isSingleView = viewMode === 'single';
@@ -813,10 +816,29 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
           isTemporaryWorkspace={isTeamWorkspaceTemporary}
           workspacePreferenceKey={team.id}
           onRenameTitle={onRenameTeam}
-          headerExtra={assistants.length > 1 ? <TeamViewToggle value={viewMode} onChange={setViewMode} /> : undefined}
+          headerExtra={
+            <>
+              <Tooltip content={t('team.branding.title', 'Customize team')} position='bottom'>
+                <Button
+                  type='text'
+                  size='small'
+                  data-testid='team-branding-open'
+                  aria-label={t('team.branding.title', 'Customize team')}
+                  icon={<Platte theme='outline' size='16' fill='currentColor' />}
+                  onClick={() => setBrandingVisible(true)}
+                />
+              </Tooltip>
+              {assistants.length > 1 ? <TeamViewToggle value={viewMode} onChange={setViewMode} /> : undefined}
+            </>
+          }
           headerLeading={
-            <span className='inline-flex w-16px h-16px items-center justify-center shrink-0 leading-none text-t-primary'>
-              <Peoples theme='outline' size='16' fill='currentColor' style={{ lineHeight: 0 }} />
+            <span className='inline-flex min-w-16px h-16px items-center justify-center shrink-0 leading-none text-t-primary'>
+              <TeamLogo
+                team_id={team.id}
+                size={20}
+                testId='team-header-logo'
+                fallback={<Peoples theme='outline' size='16' fill='currentColor' style={{ lineHeight: 0 }} />}
+              />
             </span>
           }
         >
@@ -951,6 +973,7 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
             )}
           </div>
         </ChatLayout>
+        <TeamBrandingModal team={team} visible={brandingVisible} onClose={() => setBrandingVisible(false)} />
       </TeamIdentityProvider>
     </TeamPermissionProvider>
   );
