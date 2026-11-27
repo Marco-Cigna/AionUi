@@ -7,7 +7,7 @@
 import { ipcBridge } from '@/common';
 import { isErrorTipMessage, transformMessage } from '@/common/chat/chatLib';
 import type { IResponseMessage } from '@/common/adapter/ipcBridge';
-import type { TChatConversation, TokenUsageData } from '@/common/config/storage';
+import type { TChatConversation, TokenUsageBreakdown, TokenUsageData } from '@/common/config/storage';
 import { uuid } from '@/common/utils';
 import type { ThoughtData } from '@/renderer/components/chat/ThoughtDisplay';
 import { useMergeLiveMessage } from '@/renderer/pages/conversation/Messages/hooks';
@@ -21,7 +21,23 @@ import { processLocalCronResponse } from './localCronCommands';
 type TokenUsage = {
   input_tokens?: number;
   output_tokens?: number;
+  /** Anthropic-style cache counters, when the provider reports them. */
+  cache_read_input_tokens?: number;
+  cache_creation_input_tokens?: number;
 };
+
+/** Per-turn breakdown for the usage tracker (daily spend, cache estimate). */
+function breakdownFromAionrsUsage(usage: TokenUsage): TokenUsageBreakdown {
+  const breakdown: TokenUsageBreakdown = {
+    input_tokens: usage.input_tokens || 0,
+    output_tokens: usage.output_tokens || 0,
+  };
+  if (typeof usage.cache_read_input_tokens === 'number') breakdown.cached_read_tokens = usage.cache_read_input_tokens;
+  if (typeof usage.cache_creation_input_tokens === 'number') {
+    breakdown.cached_write_tokens = usage.cache_creation_input_tokens;
+  }
+  return breakdown;
+}
 
 export const useAionrsMessage = (
   conversation_id: string,
@@ -272,6 +288,7 @@ export const useAionrsMessage = (
             if (usageData && typeof usageData === 'object' && 'input_tokens' in usageData) {
               const newTokenUsage: TokenUsageData = {
                 total_tokens: (usageData.input_tokens || 0) + (usageData.output_tokens || 0),
+                breakdown: breakdownFromAionrsUsage(usageData),
               };
               setTokenUsage(newTokenUsage);
               void ipcBridge.conversation.update.invoke({

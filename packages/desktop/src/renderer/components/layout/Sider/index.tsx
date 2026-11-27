@@ -9,6 +9,7 @@ import { blurActiveElement } from '@renderer/utils/ui/focus';
 import { useThemeContext } from '@renderer/hooks/context/ThemeContext';
 import { SiderToolbar, SiderSearchEntry, SiderScheduledEntry, SiderAssistantEntry } from './SiderNav';
 import SiderFooter from './SiderFooter';
+import UsageLimitsPanel from '@renderer/components/agent/usage/UsageLimitsPanel';
 import TeamSiderSection from './TeamSiderSection';
 import siderStyles from './Sider.module.css';
 
@@ -244,6 +245,8 @@ const Sider: React.FC<SiderProps> = ({ onSessionClick, collapsed = false }) => {
           </div>
         )}
       </div>
+      {/* Plan usage (Claude Code / Codex limits, today's API spend) */}
+      {!isSettings && <UsageLimitsPanel collapsed={collapsed} siderTooltipProps={siderTooltipProps} />}
       {/* Footer */}
       <SiderFooter
         isMobile={isMobile}

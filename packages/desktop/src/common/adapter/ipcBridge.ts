@@ -96,6 +96,7 @@ import type {
 } from '../update/updateTypes';
 import type { AgentMetadata } from '@/renderer/utils/model/agentTypes';
 import type { Theme } from '@/common/theme/types';
+import type { UsageLimitsResponse } from '@/common/types/provider/usageLimits';
 import type { AttachFolderRequest, ProjectDetailDto, ProjectEntryDto } from '@/common/types/project';
 import type { ChatFileRef, ContentEncoding } from '@/common/types/chatFile';
 import type { ProtocolDetectionRequest, ProtocolDetectionResponse } from '../utils/protocolDetector';
@@ -1498,6 +1499,15 @@ export const theme = {
   setActive: bridge.buildProvider<void, Theme>('theme:set-active'),
   // any window → main: pull the currently cached resolved theme on load (null if none yet)
   requestCurrent: bridge.buildProvider<Theme | null, void>('theme:request-current'),
+};
+
+// ---------------------------------------------------------------------------
+// Usage limits — IPC (main process reads the agents' local usage files)
+// ---------------------------------------------------------------------------
+
+export const usageLimits = {
+  // renderer → main: read Claude Code / Codex subscription usage snapshots
+  get: bridge.buildProvider<UsageLimitsResponse, void>('usage-limits:get'),
 };
 
 // ---------------------------------------------------------------------------

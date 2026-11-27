@@ -21,6 +21,10 @@ interface ContextUsageIndicatorProps {
   context_limit: number;
   className?: string;
   size?: number;
+  /** Extra popover rows (cache state, compactions, spend) appended under the usage details. */
+  extraDetails?: React.ReactNode;
+  /** Small status dot overlaid on the ring's corner (e.g. prompt-cache hot/cold). */
+  badge?: React.ReactNode;
 }
 
 const ContextUsageIndicator: React.FC<ContextUsageIndicatorProps> = ({
@@ -28,6 +32,8 @@ const ContextUsageIndicator: React.FC<ContextUsageIndicatorProps> = ({
   context_limit,
   className = '',
   size = 20,
+  extraDetails,
+  badge,
 }) => {
   const { t, i18n } = useTranslation();
   const locale = i18n.language;
@@ -129,6 +135,7 @@ const ContextUsageIndicator: React.FC<ContextUsageIndicatorProps> = ({
       {breakdownParts.length > 0 && (
         <div className='text-12px text-t-secondary mt-4px'>{breakdownParts.join(' · ')}</div>
       )}
+      {extraDetails}
     </>
   );
 
@@ -158,9 +165,10 @@ const ContextUsageIndicator: React.FC<ContextUsageIndicatorProps> = ({
   return (
     <Popover content={popoverContent} position='top' trigger='hover' className='context-usage-popover'>
       <div
-        className={`context-usage-indicator cursor-pointer flex items-center justify-center ${className}`}
+        className={`context-usage-indicator relative cursor-pointer flex items-center justify-center ${className}`}
         style={{ width: 32, height: 32 }}
       >
+        {badge}
         <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} style={{ transform: 'rotate(-90deg)' }}>
           {/* 背景圆环 */}
           <circle

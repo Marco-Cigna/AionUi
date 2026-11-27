@@ -36,7 +36,7 @@ vi.mock('@arco-design/web-react', () => ({
 import ContextUsageIndicator, {
   formatCostAmount,
   formatTokenCount,
-} from '@/renderer/components/agent/ContextUsageIndicator';
+} from '@/renderer/components/agent/usage/ContextUsageIndicator';
 
 describe('ContextUsageIndicator', () => {
   beforeEach(() => {
