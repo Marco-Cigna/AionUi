@@ -52,12 +52,12 @@ export function toTtlSeconds(value: unknown): number | undefined {
   return amount * factor;
 }
 
-function clampPercent(value: number): number {
+export function clampPercent(value: number): number {
   return Math.min(100, Math.max(0, value));
 }
 
 /** Zero out a window whose reset time has already passed since the data was written. */
-function applyReset(window: UsageLimitWindow, nowMs: number): UsageLimitWindow {
+export function applyReset(window: UsageLimitWindow, nowMs: number): UsageLimitWindow {
   if (window.resets_at_ms !== undefined && window.resets_at_ms <= nowMs) {
     return { ...window, used_percent: 0, reset_passed: true };
   }

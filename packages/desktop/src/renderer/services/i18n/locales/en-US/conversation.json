@@ -813,6 +813,22 @@
     "credits": "Credits: {{balance}}",
     "claudeEmpty": "Shows after AionUi reads your Claude Code plan usage",
     "codexEmpty": "Shows after your next Codex message",
+    "modelWeekly": "{{model}} weekly",
+    "swapSource": "via claude-swap",
+    "swapActive": "Active",
+    "swapSwitch": "Switch",
+    "swapConfirmTitle": "Switch Claude Code to {{name}}?",
+    "swapConfirmBody": "New Claude Code sessions use this account. Conversations already running may keep the current account until they restart.",
+    "swapConfirmOk": "Switch",
+    "swapConfirmCancel": "Cancel",
+    "swapSwitched": "Claude Code now uses {{name}}",
+    "swapFailed": "Could not switch: {{reason}}",
+    "swapApiKey": "API key: no plan limits",
+    "swapTokenExpired": "Sign-in expired; Claude Code refreshes it on next use",
+    "swapRelogin": "Sign in again with claude-swap to read usage",
+    "swapNoCredentials": "No saved sign-in for this account",
+    "swapFetchError": "Usage unavailable ({{reason}})",
+    "swapUnavailable": "Usage unavailable right now",
     "desktopOnly": "Plan limits are available in the desktop app"
   }
 }

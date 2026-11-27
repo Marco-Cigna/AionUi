@@ -96,7 +96,11 @@ import type {
 } from '../update/updateTypes';
 import type { AgentMetadata } from '@/renderer/utils/model/agentTypes';
 import type { Theme } from '@/common/theme/types';
-import type { UsageLimitsResponse } from '@/common/types/provider/usageLimits';
+import type {
+  ClaudeSwapSwitchRequest,
+  ClaudeSwapSwitchResult,
+  UsageLimitsResponse,
+} from '@/common/types/provider/usageLimits';
 import type { AttachFolderRequest, ProjectDetailDto, ProjectEntryDto } from '@/common/types/project';
 import type { ChatFileRef, ContentEncoding } from '@/common/types/chatFile';
 import type { ProtocolDetectionRequest, ProtocolDetectionResponse } from '../utils/protocolDetector';
@@ -1508,6 +1512,10 @@ export const theme = {
 export const usageLimits = {
   // renderer → main: read Claude Code / Codex subscription usage snapshots
   get: bridge.buildProvider<UsageLimitsResponse, void>('usage-limits:get'),
+  // renderer → main: make another claude-swap account the active Claude Code login
+  switchClaudeAccount: bridge.buildProvider<ClaudeSwapSwitchResult, ClaudeSwapSwitchRequest>(
+    'usage-limits:switch-claude-account'
+  ),
 };
 
 // ---------------------------------------------------------------------------

@@ -10,48 +10,19 @@ import classNames from 'classnames';
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import type { AgentUsageSnapshot, UsageLimitWindow } from '@/common/types/provider/usageLimits';
+import type { AgentUsageSnapshot, ClaudeSwapSnapshot } from '@/common/types/provider/usageLimits';
 import type { SiderTooltipProps } from '@renderer/utils/ui/siderTooltip';
+import ClaudeSwapAccounts from './ClaudeSwapAccounts';
 import { formatCostAmount, formatTokenCount } from './ContextUsageIndicator';
 import { localDateKey } from './conversationUsageTracker';
 import { formatDurationShort, formatPercentWhole, SEVERITY_COLOR, usageSeverity } from './usageFormat';
 import UsageMeter from './UsageMeter';
 import { refreshUsageLimits, useUsageLimits, useUsageTracker } from './usageStores';
+import { windowHint, windowLabel } from './usageWindowText';
 
 const EXPANDED_KEY = 'usage-panel-expanded';
 /** Data older than this is shown dimmed with an "updated … ago" hint. */
 const STALE_MS = 3 * 60 * 60 * 1000;
-
-type Translate = ReturnType<typeof useTranslation>['t'];
-
-function windowLabel(window: UsageLimitWindow, t: Translate): string {
-  if (window.id === 'spend') return t('conversation.usage.spendLimit', 'Spend limit');
-  const minutes = window.window_minutes;
-  if (minutes === 300 || window.id === 'five_hour') return t('conversation.usage.fiveHour', '5-hour');
-  if (minutes === 10080 || window.id === 'seven_day') return t('conversation.usage.weekly', 'Weekly');
-  if (minutes) return formatDurationShort(minutes * 60_000);
-  return window.id;
-}
-
-function windowHint(window: UsageLimitWindow, now: number, t: Translate, locale: string): string | undefined {
-  const parts: string[] = [];
-  if (window.used_usd !== undefined && window.limit_usd !== undefined) {
-    parts.push(
-      `${formatCostAmount({ amount: window.used_usd, currency: 'USD' }, locale)} / ${formatCostAmount(
-        { amount: window.limit_usd, currency: 'USD' },
-        locale
-      )}`
-    );
-  }
-  if (window.reset_passed) {
-    parts.push(t('conversation.usage.resetSinceUpdate', 'Reset since last update'));
-  } else if (window.resets_at_ms !== undefined) {
-    parts.push(
-      t('conversation.usage.resetsIn', 'Resets in {{time}}', { time: formatDurationShort(window.resets_at_ms - now) })
-    );
-  }
-  return parts.length > 0 ? parts.join(' · ') : undefined;
-}
 
 const AgentLimits: React.FC<{
   title: string;
@@ -105,10 +76,13 @@ const AgentLimits: React.FC<{
 };
 
 /** Highest used percentage across all windows, for the collapsed icon tint. */
-function peakPercent(...snapshots: Array<AgentUsageSnapshot | undefined>): number | undefined {
+function peakPercent(...snapshots: Array<Pick<AgentUsageSnapshot, 'windows'> | undefined>): number | undefined {
   const values = snapshots.flatMap((snapshot) => snapshot?.windows.map((window) => window.used_percent) ?? []);
   return values.length > 0 ? Math.max(...values) : undefined;
 }
+
+/** The claude-swap account Claude Code is signed in with: its limits are the ones that bind now. */
+const activeSwapAccount = (swap: ClaudeSwapSnapshot | undefined) => swap?.accounts.find((account) => account.active);
 
 type UsageLimitsPanelProps = {
   collapsed: boolean;
@@ -136,18 +110,22 @@ const UsageLimitsPanel: React.FC<UsageLimitsPanelProps> = ({ collapsed, siderToo
   }, [expanded]);
 
   const today = tracker.daily[localDateKey(now)];
-  const peak = peakPercent(data?.claude, data?.codex);
+  const peak = peakPercent(data?.claude_swap ? activeSwapAccount(data.claude_swap) : data?.claude, data?.codex);
 
   const body = (
     <div className='flex flex-col gap-10px'>
       {supported ? (
         <>
-          <AgentLimits
-            title='Claude Code'
-            snapshot={data?.claude}
-            now={now}
-            emptyHint={t('conversation.usage.claudeEmpty', 'Shows after AionUi reads your Claude Code plan usage')}
-          />
+          {data?.claude_swap ? (
+            <ClaudeSwapAccounts snapshot={data.claude_swap} now={now} />
+          ) : (
+            <AgentLimits
+              title='Claude Code'
+              snapshot={data?.claude}
+              now={now}
+              emptyHint={t('conversation.usage.claudeEmpty', 'Shows after AionUi reads your Claude Code plan usage')}
+            />
+          )}
           <AgentLimits
             title='Codex'
             snapshot={data?.codex}
@@ -239,7 +217,7 @@ const UsageLimitsPanel: React.FC<UsageLimitsPanelProps> = ({ collapsed, siderToo
           </Tooltip>
         )}
       </div>
-      {expanded && <div className='px-8px pt-4px pb-4px max-h-320px overflow-y-auto'>{body}</div>}
+      {expanded && <div className='px-8px pt-4px pb-4px max-h-420px overflow-y-auto'>{body}</div>}
     </div>
   );
 };

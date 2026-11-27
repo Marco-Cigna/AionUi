@@ -8,7 +8,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 
 import { ipcBridge } from '@/common';
 import type { TokenUsageData } from '@/common/config/storage';
-import type { UsageLimitsResponse } from '@/common/types/provider/usageLimits';
+import type { ClaudeSwapSwitchResult, UsageLimitsResponse } from '@/common/types/provider/usageLimits';
 import { isElectronDesktop } from '@/renderer/utils/platform';
 import {
   loadTrackerState,
@@ -101,6 +101,22 @@ export function refreshUsageLimits(): Promise<void> {
       inFlight = null;
     });
   return inFlight;
+}
+
+/** Make another claude-swap account the active Claude Code login, then reload the limits. */
+export async function switchClaudeAccount(number: number): Promise<ClaudeSwapSwitchResult> {
+  const channel = isElectronDesktop() ? ipcBridge.usageLimits?.switchClaudeAccount : undefined;
+  if (!channel) return { ok: false, error: 'Switching accounts is available in the desktop app' };
+  let result: ClaudeSwapSwitchResult;
+  try {
+    result = await channel.invoke({ number });
+  } catch (error) {
+    result = { ok: false, error: error instanceof Error ? error.message : String(error) };
+  }
+  // The first call may join a poll that started before the switch; the second reads fresh data.
+  await refreshUsageLimits();
+  await refreshUsageLimits();
+  return result;
 }
 
 const subscribeLimits = (listener: () => void): (() => void) => {

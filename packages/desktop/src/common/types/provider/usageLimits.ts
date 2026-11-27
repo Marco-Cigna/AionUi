@@ -18,6 +18,8 @@ export type UsageLimitWindow = {
   used_percent: number;
   /** Window length in minutes when the source reports it. */
   window_minutes?: number;
+  /** Per-model limits only: the model the window applies to, e.g. `Opus`. */
+  model?: string;
   /** Epoch milliseconds when the window resets, when known. */
   resets_at_ms?: number;
   /** Spend-limit windows only: amount used and limit in USD. */
@@ -79,9 +81,49 @@ export type ClaudeSessionSnapshot = {
   compactions: CompactionEvent[];
 };
 
+/**
+ * One Claude account managed by claude-swap (`cswap`), from `cswap list --json`.
+ * claude-swap polls each account's plan usage itself; AionUi only reads it.
+ */
+export type ClaudeSwapAccount = {
+  /** claude-swap slot number, used to switch to the account. */
+  number: number;
+  email: string;
+  alias?: string;
+  active: boolean;
+  /** Held out of claude-swap's auto-rotation. Switching to it still works. */
+  disabled?: boolean;
+  /** Plan label, e.g. `Pro`, `Max`. */
+  plan?: string;
+  /**
+   * claude-swap `usageStatus`: `ok`, `api_key`, `token_expired`,
+   * `relogin_required`, `no_credentials`, `unavailable`, ...
+   */
+  status: string;
+  windows: UsageLimitWindow[];
+  /** Epoch milliseconds the shown usage was fetched. */
+  updated_at_ms?: number;
+  /** The latest fetch failed and older data is shown (e.g. `http-429`). */
+  usage_error?: string;
+};
+
+export type ClaudeSwapSnapshot = {
+  /** Epoch milliseconds AionUi read the account list. */
+  read_at_ms: number;
+  accounts: ClaudeSwapAccount[];
+};
+
+export type ClaudeSwapSwitchRequest = { number: number };
+
+export type ClaudeSwapSwitchResult =
+  | { ok: true; active_number: number; message?: string; warnings: string[] }
+  | { ok: false; error: string };
+
 export type UsageLimitsResponse = {
   /** Absent when the agent has never written usage data on this machine. */
   claude?: AgentUsageSnapshot;
+  /** Claude accounts from claude-swap; when present, the panel shows these instead of `claude`. */
+  claude_swap?: ClaudeSwapSnapshot;
   codex?: AgentUsageSnapshot;
   /** Human-readable reasons a source could not be read (missing files are not errors). */
   errors: string[];
