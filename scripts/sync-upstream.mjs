@@ -41,14 +41,22 @@ function git(gitArgs, { allowFail = false } = {}) {
   return { ok: result.status === 0, out: (result.stdout || '').trim(), err: (result.stderr || '').trim() };
 }
 
-function run(command, commandArgs) {
+function run(command, commandArgs, undoHint) {
   console.log(`\n> ${command} ${commandArgs.join(' ')}`);
   const result = spawnSync(command, commandArgs, { stdio: 'inherit', shell: process.platform === 'win32' });
   if (result.status !== 0) {
-    console.error(`\n${command} ${commandArgs.join(' ')} failed. The merge is committed; fix forward or undo with:`);
-    console.error('  git reset --hard ORIG_HEAD');
+    console.error(`\n${command} ${commandArgs.join(' ')} failed.`);
+    if (undoHint) console.error(`The merge is committed; fix forward or undo with:\n  ${undoHint}`);
     process.exit(result.status ?? 1);
   }
+}
+
+/** bun install (when dependencies changed), typecheck and the test suite. */
+function verify(depsChanged, undoHint) {
+  if (depsChanged) run('bun', ['install'], undoHint);
+  run('bunx', ['tsc', '--noEmit'], undoHint);
+  run('bun', ['run', 'test'], undoHint);
+  console.log('\nVerified: typecheck and tests pass.');
 }
 
 // --- Preconditions -----------------------------------------------------------
@@ -98,10 +106,12 @@ if (mainExists && git(['merge-base', '--is-ancestor', 'main', 'upstream/main'], 
 }
 
 const incoming = git(['rev-list', '--count', `HEAD..${target}`]).out;
-const forkOnly = git(['rev-list', '--count', '--no-merges', `${target}..HEAD`]).out;
+// Fork commits are those upstream has nowhere, whatever ref is being merged.
+const forkOnly = git(['rev-list', '--count', '--no-merges', 'HEAD', '--not', 'upstream/main', target]).out;
 console.log(`\n${branch}: ${forkOnly} fork commit(s) kept, ${incoming} upstream commit(s) incoming from ${target}.`);
 if (incoming === '0') {
   console.log('Already up to date.');
+  if (has('--verify') && !has('--dry-run')) verify(false);
   process.exit(0);
 }
 console.log(git(['log', '--oneline', '--no-merges', '-20', `HEAD..${target}`]).out);
@@ -132,16 +142,14 @@ if (!merge.ok) {
   // rerere resolved every conflict and staged the result; finish the merge.
   git(['commit', '--no-edit']);
 }
-console.log(`\nMerged ${target} into ${branch}. Undo with: git reset --hard ${before.slice(0, 10)}`);
+const undoHint = `git reset --hard ${before.slice(0, 10)}`;
+console.log(`\nMerged ${target} into ${branch}. Undo with: ${undoHint}`);
 
 const changed = git(['diff', '--name-only', before, 'HEAD']).out.split('\n');
 const depsChanged = changed.some((file) => /(^|\/)(package\.json|bun\.lock)$/.test(file));
 
 if (has('--verify')) {
-  if (depsChanged) run('bun', ['install']);
-  run('bunx', ['tsc', '--noEmit']);
-  run('bun', ['run', 'test']);
-  console.log('\nVerified: typecheck and tests pass.');
+  verify(depsChanged, undoHint);
 } else {
   console.log('\nNext:');
   if (depsChanged) console.log('  bun install            # dependencies changed upstream');
