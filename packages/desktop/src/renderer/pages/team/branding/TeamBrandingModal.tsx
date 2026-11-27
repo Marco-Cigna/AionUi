@@ -154,7 +154,7 @@ const TeamBrandingModal: React.FC<TeamBrandingModalProps> = ({ team, visible, on
             )}
           </div>
           <div className='mt-6px text-12px text-t-tertiary'>
-            {t('team.branding.teamColorHint', 'Used for the sidebar icon, the header and the leader’s messages.')}
+            {t('team.branding.teamColorHint', 'Marks the team in the sidebar so your teams are easy to tell apart.')}
           </div>
         </div>
 

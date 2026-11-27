@@ -9,6 +9,7 @@ import React from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { TeamAssistant } from '@/common/types/team/teamTypes';
+import TeamColorMarker from '@/renderer/pages/team/branding/TeamColorMarker';
 import TeamLogo from '@/renderer/pages/team/branding/TeamLogo';
 import {
   contrastTextColor,
@@ -87,6 +88,28 @@ describe('TeamLogo', () => {
     const { getByTestId } = render(<TeamLogo team_id='t2' testId='logo' />);
     expect(getByTestId('logo').style.background).toBe('rgb(79, 138, 201)');
   });
+
+  it('ignores the team color when showColor is off (the header)', () => {
+    writeTeamBranding('t2', { color: '#4f8ac9' });
+    const { getByTestId, queryByTestId } = render(
+      <TeamLogo team_id='t2' testId='logo' showColor={false} fallback={<span data-testid='fallback' />} />
+    );
+    expect(getByTestId('fallback')).toBeTruthy();
+    expect(queryByTestId('logo')).toBeNull();
+    act(() => writeTeamBranding('t2', { color: '#4f8ac9', logo: LOGO }));
+    expect(getByTestId('logo').getAttribute('src')).toBe(LOGO);
+  });
+});
+
+describe('TeamColorMarker', () => {
+  it('marks the sidebar row in the team color, with or without a logo', () => {
+    const { queryByTestId, getByTestId } = render(<TeamColorMarker team_id='t3' testId='marker' />);
+    expect(queryByTestId('marker')).toBeNull();
+    act(() => writeTeamBranding('t3', { color: '#4f8ac9', logo: LOGO }));
+    expect(getByTestId('marker').style.background).toBe('rgb(79, 138, 201)');
+    act(() => writeTeamBranding('t3', { logo: LOGO }));
+    expect(queryByTestId('marker')).toBeNull();
+  });
 });
 
 describe('useTeamMemberColors with branding', () => {
@@ -101,18 +124,22 @@ describe('useTeamMemberColors with branding', () => {
   });
   const assistants = [member('lead', 'leader'), member('m1', 'teammate'), member('m2', 'teammate')];
 
-  it('uses the palette when unbranded, then the team color for the leader and overrides for members', () => {
+  it('keeps the palette with a team color, and applies member overrides', () => {
     const { result } = renderHook(() => useTeamMemberColors('t1', assistants));
     expect(result.current.colorOf('lead')).toBe('var(--brand)');
     const autoM1 = result.current.colorOf('m1');
 
+    // The team color marks the team in the sidebar only; the leader keeps its palette color.
     act(() => writeTeamBranding('t1', { color: '#d0605e', member_colors: { m2: '#112233' } }));
-    expect(result.current.colorOf('lead')).toBe('#d0605e');
-    expect(result.current.colorOfConversation('conv-lead')).toBe('#d0605e');
+    expect(result.current.colorOf('lead')).toBe('var(--brand)');
+    expect(result.current.colorOfConversation('conv-lead')).toBe('var(--brand)');
     expect(result.current.colorOf('m1')).toBe(autoM1);
     expect(result.current.colorOf('m2')).toBe('#112233');
     expect(result.current.colorOfConversation('conv-m2')).toBe('#112233');
     // Unknown senders fall back to the leader's color, as before.
-    expect(result.current.colorOf('stranger')).toBe('#d0605e');
+    expect(result.current.colorOf('stranger')).toBe('var(--brand)');
+
+    act(() => writeTeamBranding('t1', { color: '#d0605e', member_colors: { lead: '#445566' } }));
+    expect(result.current.colorOf('lead')).toBe('#445566');
   });
 });

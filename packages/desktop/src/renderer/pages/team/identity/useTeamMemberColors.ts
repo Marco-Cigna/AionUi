@@ -70,7 +70,7 @@ export function useTeamMemberColors(team_id: string, assistants: TeamAssistant[]
     return index;
   }, [assistants]);
 
-  // User branding: explicit member colors win; otherwise the leader takes the team color.
+  // User branding: explicit member colors win over the automatic palette.
   const { branding } = useTeamBranding(team_id);
   const leaderSlot = useMemo(() => assistants.find((a) => a.role === 'leader')?.slot_id, [assistants]);
 
@@ -79,7 +79,6 @@ export function useTeamMemberColors(team_id: string, assistants: TeamAssistant[]
       const target = slot_id && slot_id in colorMap ? slot_id : leaderSlot;
       const override = target ? branding.member_colors?.[target] : undefined;
       if (override) return override;
-      if (branding.color && target === leaderSlot) return branding.color;
       return memberColorValue(colorMap, slot_id);
     };
     return {

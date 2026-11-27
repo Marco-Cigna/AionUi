@@ -206,7 +206,7 @@
     "logoNotImage": "Choose an image file",
     "logoFailed": "Couldn't read that image",
     "teamColor": "Team color",
-    "teamColorHint": "Used for the sidebar icon, the header and the leader’s messages.",
+    "teamColorHint": "Marks the team in the sidebar so your teams are easy to tell apart.",
     "useDefault": "Use default",
     "memberColors": "Member colors",
     "leader": "Leader",

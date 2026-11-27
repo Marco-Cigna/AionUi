@@ -56,14 +56,17 @@ export const TeamLogoView: React.FC<TeamLogoViewProps> = ({ branding, size = 16,
 /**
  * TeamLogoView bound to a team's live branding. `fallback` replaces the plain
  * icon for unbranded teams so existing call sites keep their exact markup.
+ * `showColor={false}` ignores the team color (it marks the team in the sidebar only).
  */
-const TeamLogo: React.FC<{ team_id: string; size?: number; testId?: string; fallback?: React.ReactNode }> = ({
-  team_id,
-  size,
-  testId,
-  fallback,
-}) => {
-  const { branding } = useTeamBranding(team_id);
+const TeamLogo: React.FC<{
+  team_id: string;
+  size?: number;
+  testId?: string;
+  fallback?: React.ReactNode;
+  showColor?: boolean;
+}> = ({ team_id, size, testId, fallback, showColor = true }) => {
+  const { branding: stored } = useTeamBranding(team_id);
+  const branding = showColor ? stored : { ...stored, color: undefined };
   if (!branding.logo && !branding.color && fallback !== undefined) return <>{fallback}</>;
   return <TeamLogoView branding={branding} size={size} testId={testId} />;
 };

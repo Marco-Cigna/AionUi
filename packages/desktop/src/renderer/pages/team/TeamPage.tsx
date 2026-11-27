@@ -837,6 +837,7 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
                 team_id={team.id}
                 size={20}
                 testId='team-header-logo'
+                showColor={false}
                 fallback={<Peoples theme='outline' size='16' fill='currentColor' style={{ lineHeight: 0 }} />}
               />
             </span>

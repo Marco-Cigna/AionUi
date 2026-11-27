@@ -18,6 +18,7 @@ import { useTeamList } from '@renderer/pages/team/hooks/useTeamList';
 import { useSiderTeamBadges } from '@renderer/pages/team/hooks/useSiderTeamBadges';
 import TeamCreateModal from '@renderer/pages/team/components/TeamCreateModal';
 import TeamLogo from '@renderer/pages/team/branding/TeamLogo';
+import TeamColorMarker from '@renderer/pages/team/branding/TeamColorMarker';
 import TeamBrandingModal from '@renderer/pages/team/branding/TeamBrandingModal';
 import { ipcBridge } from '@/common';
 import SiderItem from './SiderItem';
@@ -151,6 +152,7 @@ const TeamSiderSection: React.FC<TeamSiderSectionProps> = ({
                     )}
                     onClick={() => handleTeamClick(team.id)}
                   >
+                    <TeamColorMarker team_id={team.id} collapsed testId={`collapsed-team-color-${team.id}`} />
                     {isRunning ? (
                       <span
                         data-testid={`collapsed-team-spinner-${team.id}`}
@@ -257,6 +259,7 @@ const TeamSiderSection: React.FC<TeamSiderSectionProps> = ({
               const isRunning = isTeamRunning(team.id);
               return (
                 <div key={team.id} className='relative group'>
+                  <TeamColorMarker team_id={team.id} testId={`team-color-${team.id}`} />
                   <SiderItem
                     icon={
                       isRunning ? (
