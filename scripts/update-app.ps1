@@ -1,51 +1,71 @@
 <#
 .SYNOPSIS
-  Build this fork and update the installed AionUi in one step (Windows).
+  Keep the installed AionUi up to date with this fork (Windows).
 
 .DESCRIPTION
-  1. Optionally merges upstream first (scripts/sync-upstream.mjs).
-  2. Builds the Windows x64 installer (out\AionUi-<version>-win-x64.exe).
-  3. Tells you when it is ready, then waits for you to quit AionUi
-     (including the tray icon). Nothing is installed while AionUi runs.
-  4. Installs silently into the existing install folder, checks the new files
-     landed, and starts AionUi again.
+  Automatic updates (set up once):
+    powershell -ExecutionPolicy Bypass -File scripts\update-app.ps1 -EnableAutoUpdate
+
+  A background task then checks at sign-in and every 6 hours: it merges
+  upstream AionUi into the fork branch, and when there are new commits it
+  builds an installer and stages it in %LOCALAPPDATA%\AionUi-updates. AionUi
+  notices the staged build, tells you, and installs it when you close it or
+  reopen it ("Restart now" in the sidebar installs at once). If upstream
+  changes conflict with the fork, nothing is built and AionUi shows that the
+  update needs attention. The check skips while the repo has uncommitted
+  changes or dev mode runs, and tries again later. Log:
+  %LOCALAPPDATA%\AionUi-updates\check.log.
+
+  Manual update (no background task needed):
+    1. Optionally merges upstream (-SyncUpstream), then builds the installer.
+    2. Waits for you to quit AionUi, installs silently into the existing
+       install folder, checks the new files landed and starts AionUi again.
+    It runs as a one-time scheduled task so it survives AionUi or the terminal
+    closing. Log: %TEMP%\aionui-update.log.
 
   Your data (%APPDATA%\AionUi: conversations, assistants, teams, settings) is
   never touched; only the program files are replaced.
 
-  By default the script hands itself to a one-time scheduled task under your
-  account, so it keeps running when AionUi (or the terminal that started it)
-  closes, and its notices and the relaunched app appear on your desktop.
-  Progress goes to %TEMP%\aionui-update.log.
-
 .EXAMPLE
-  powershell -ExecutionPolicy Bypass -File scripts\update-app.ps1
-  powershell -ExecutionPolicy Bypass -File scripts\update-app.ps1 -SyncUpstream
-  powershell -ExecutionPolicy Bypass -File scripts\update-app.ps1 -SkipBuild    # install out\ as it is
+  powershell -ExecutionPolicy Bypass -File scripts\update-app.ps1 -EnableAutoUpdate
+  powershell -ExecutionPolicy Bypass -File scripts\update-app.ps1 -DisableAutoUpdate
+  powershell -ExecutionPolicy Bypass -File scripts\update-app.ps1                 # update now
+  powershell -ExecutionPolicy Bypass -File scripts\update-app.ps1 -SkipBuild      # install out\ as it is
 #>
 [CmdletBinding()]
 param(
-  # Merge upstream AionUi before building; stops if the merge needs you.
+  # Turn on the background check (at sign-in and every 6 hours) and run it once now.
+  [switch]$EnableAutoUpdate,
+  # Remove the background check.
+  [switch]$DisableAutoUpdate,
+  # Internal: one background check (merge upstream, build and stage when there is something new).
+  [switch]$Stage,
+  # Manual update: merge upstream AionUi before building; stops if the merge needs you.
   [switch]$SyncUpstream,
-  # Install the installer already in out\ instead of building.
+  # Manual update: install the installer already in out\ instead of building.
   [switch]$SkipBuild,
   # Rebuild native modules (only needed when native dependencies changed).
   [switch]$RebuildNative,
-  # Do not start AionUi after installing.
+  # Manual update: do not start AionUi after installing.
   [switch]$NoRelaunch,
-  # Run in this window instead of a scheduled task (the window must stay open).
+  # Manual update: run in this window instead of a scheduled task (the window must stay open).
   [switch]$Foreground,
-  # Internal: set when the scheduled task runs the script.
+  # Internal: set when the scheduled task runs a manual update.
   [switch]$Detached
 )
 
 $ErrorActionPreference = 'Stop'
 $TaskName = 'AionUi-Update'
+$CheckTaskName = 'AionUi-Update-Check'
 $RepoRoot = Split-Path -Parent $PSScriptRoot
-$LogFile = Join-Path $env:TEMP 'aionui-update.log'
+$UpdatesDir = Join-Path $env:LOCALAPPDATA 'AionUi-updates'
+$LogFile = if ($Stage) { Join-Path $UpdatesDir 'check.log' } else { Join-Path $env:TEMP 'aionui-update.log' }
+
+# --- Helpers -----------------------------------------------------------------------
 
 function Write-Log([string]$Message) {
   $line = '{0}  {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Message
+  New-Item -ItemType Directory -Force -Path (Split-Path -Parent $LogFile) | Out-Null
   Add-Content -Path $LogFile -Value $line -Encoding UTF8
   Write-Host $line
 }
@@ -87,6 +107,18 @@ function Invoke-Logged([string]$File, [string[]]$Arguments) {
   }
 }
 
+function Invoke-Git([string[]]$Arguments) {
+  $previous = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try {
+    $out = & git @Arguments 2>&1 | ForEach-Object { "$_" }
+    if ($LASTEXITCODE -ne 0) { throw "git $($Arguments -join ' ') failed: $($out -join ' ')" }
+    return (($out -join "`n").Trim())
+  } finally {
+    $ErrorActionPreference = $previous
+  }
+}
+
 function Use-Node {
   # Prefer fnm's default Node; an old Node on PATH breaks the build tools.
   $fnmDefault = Join-Path $env:APPDATA 'fnm\aliases\default'
@@ -101,7 +133,165 @@ function Get-AppProcesses([string]$InstallDir) {
     Where-Object { $_.Path -and $_.Path.StartsWith($InstallDir, [StringComparison]::OrdinalIgnoreCase) }
 }
 
-# --- Hand off to a scheduled task ---------------------------------------------
+function Get-NowMs { [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() }
+
+function Write-JsonFile([string]$Path, $Value) {
+  New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Path) | Out-Null
+  # UTF-8 without a byte-order mark, which Node's JSON.parse would choke on.
+  [IO.File]::WriteAllText($Path, ($Value | ConvertTo-Json -Depth 5), (New-Object Text.UTF8Encoding $false))
+}
+
+function Read-JsonFile([string]$Path) {
+  if (-not (Test-Path $Path)) { return $null }
+  try { return (Get-Content $Path -Raw -Encoding UTF8 | ConvertFrom-Json) } catch { return $null }
+}
+
+function Set-CheckStatus([string]$State, [string]$Message = '') {
+  Write-JsonFile (Join-Path $UpdatesDir 'status.json') ([ordered]@{
+      state         = $State
+      message       = $Message
+      checked_at_ms = (Get-NowMs)
+    })
+  if ($Message) { Write-Log "Status: $State ($Message)" } else { Write-Log "Status: $State" }
+}
+
+function Invoke-Build {
+  # Build the Windows x64 installer from the working tree; return its path.
+  $version = (Get-Content (Join-Path $RepoRoot 'package.json') -Raw | ConvertFrom-Json).version
+  $installer = Join-Path $RepoRoot "out\AionUi-$version-win-x64.exe"
+  $buildArgs = @('scripts/build-with-builder.js', 'x64', '--win', '--x64')
+  if (-not $RebuildNative) { $buildArgs += '--skip-native' }
+  Write-Log "Building (node $($buildArgs -join ' '))..."
+  $buildStart = Get-Date
+  $buildExit = Invoke-Logged 'node' $buildArgs
+  if ($buildExit -ne 0) { throw "Build failed (exit $buildExit); your installed AionUi is unchanged." }
+  if (-not (Test-Path $installer) -or (Get-Item $installer).LastWriteTime -lt $buildStart) {
+    throw "The build finished but $installer was not produced."
+  }
+  Write-Log "Built $installer in $([int]((Get-Date) - $buildStart).TotalMinutes) min"
+  return $installer
+}
+
+function Test-DevModeRunning {
+  # Dev mode builds into the same out\ folder a release build replaces.
+  $pattern = [regex]::Escape($RepoRoot)
+  [bool](Get-CimInstance Win32_Process -Filter "Name='electron.exe'" -ErrorAction SilentlyContinue |
+      Where-Object { $_.CommandLine -match $pattern })
+}
+
+# --- Background check: merge, build and stage --------------------------------------
+
+function Invoke-Stage {
+  if ((Test-Path $LogFile) -and (Get-Item $LogFile).Length -gt 2MB) { Remove-Item $LogFile -Force }
+  Write-Log '--- Checking for AionUi updates'
+  Set-Location $RepoRoot
+
+  $branch = Invoke-Git @('rev-parse', '--abbrev-ref', 'HEAD')
+  if ($branch -eq 'HEAD' -or $branch -eq 'main') { Set-CheckStatus 'skipped' "The repo is on $branch, not the fork branch"; return }
+  if (Invoke-Git @('status', '--porcelain', '--untracked-files=no')) {
+    Set-CheckStatus 'skipped' 'The repo has uncommitted changes; checking again later'
+    return
+  }
+  if (Test-DevModeRunning) { Set-CheckStatus 'skipped' 'Dev mode is running; checking again later'; return }
+  $manual = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+  if ($manual -and $manual.State -eq 'Running') {
+    Set-CheckStatus 'skipped' 'A manual update is running; checking again later'
+    return
+  }
+
+  Use-Node
+  try { Invoke-Git @('remote', 'get-url', 'upstream') | Out-Null } catch {
+    Invoke-Git @('remote', 'add', 'upstream', 'https://github.com/iOfficeAI/AionUi.git') | Out-Null
+  }
+  Invoke-Git @('fetch', 'upstream', '--tags', '--prune') | Out-Null
+  $before = Invoke-Git @('rev-parse', 'HEAD')
+  $incoming = [int](Invoke-Git @('rev-list', '--count', 'HEAD..upstream/main'))
+  if ($incoming -gt 0) {
+    Write-Log "$incoming new upstream commit(s); merging"
+    Set-CheckStatus 'building' 'Merging upstream'
+    if ((Invoke-Logged 'node' @('scripts/sync-upstream.mjs')) -ne 0) {
+      if (Test-Path (Join-Path $RepoRoot '.git\MERGE_HEAD')) { Invoke-Git @('merge', '--abort') | Out-Null }
+      Set-CheckStatus 'conflict' "Upstream changes conflict with your fork. Merge them by hand: node scripts/sync-upstream.mjs in $RepoRoot"
+      return
+    }
+    $changed = Invoke-Git @('diff', '--name-only', $before, 'HEAD')
+    if ($changed -match '(^|/)(package\.json|bun\.lock)(\s|$)') {
+      Write-Log 'Dependencies changed; running bun install'
+      if ((Invoke-Logged 'bun' @('install')) -ne 0) { throw 'bun install failed after merging upstream' }
+    }
+  }
+
+  $head = Invoke-Git @('rev-parse', 'HEAD')
+  $installed = Read-JsonFile (Join-Path $UpdatesDir 'installed.json')
+  $staged = Read-JsonFile (Join-Path $UpdatesDir 'staged.json')
+  if ($installed -and $installed.commit -eq $head) { Set-CheckStatus 'up-to-date'; return }
+  if ($staged -and $staged.commit -eq $head -and (Test-Path $staged.installer)) { Set-CheckStatus 'staged'; return }
+
+  Set-CheckStatus 'building' "Building $($head.Substring(0, 7))"
+  $built = Invoke-Build
+  $target = Join-Path $UpdatesDir "AionUi-$($head.Substring(0, 12)).exe"
+  Copy-Item $built $target -Force
+  Get-ChildItem $UpdatesDir -Filter 'AionUi-*.exe' | Where-Object { $_.FullName -ne $target } | Remove-Item -Force
+
+  $range = $null
+  if ($installed -and $installed.commit) {
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    & git merge-base --is-ancestor $installed.commit $head 2>$null
+    if ($LASTEXITCODE -eq 0) { $range = "$($installed.commit)..$head" }
+    $ErrorActionPreference = $previous
+  }
+  $logArgs = @('log', '--no-merges', '--format=%s', '-n', '30')
+  if ($range) { $logArgs += $range } else { $logArgs += @('-n', '10', $head) }
+  $changes = @((Invoke-Git $logArgs) -split "`n" | Where-Object { $_ })
+
+  Write-JsonFile (Join-Path $UpdatesDir 'staged.json') ([ordered]@{
+      commit      = $head
+      built_at_ms = (Get-NowMs)
+      installer   = $target
+      changes     = $changes
+    })
+  Set-CheckStatus 'staged' "Staged $($head.Substring(0, 7)) with $($changes.Count) change(s)"
+}
+
+if ($Stage) {
+  try {
+    Invoke-Stage
+    exit 0
+  } catch {
+    Write-Log "FAILED: $($_.Exception.Message)"
+    try { Set-CheckStatus 'failed' "The background update check failed: $($_.Exception.Message) (see $LogFile)" } catch {}
+    exit 1
+  }
+}
+
+# --- Turn the background check on or off -------------------------------------------
+
+if ($DisableAutoUpdate) {
+  Unregister-ScheduledTask -TaskName $CheckTaskName -Confirm:$false -ErrorAction SilentlyContinue
+  Write-Host 'Automatic AionUi updates are off.'
+  exit 0
+}
+
+if ($EnableAutoUpdate) {
+  $arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`" -Stage"
+  $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $arguments -WorkingDirectory $RepoRoot
+  $atLogon = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
+  $atLogon.Delay = 'PT3M'
+  $every6h = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) `
+    -RepetitionInterval (New-TimeSpan -Hours 6) -RepetitionDuration (New-TimeSpan -Days 3650)
+  $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
+  $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable `
+    -ExecutionTimeLimit (New-TimeSpan -Hours 2) -MultipleInstances IgnoreNew
+  Register-ScheduledTask -TaskName $CheckTaskName -Action $action -Trigger @($atLogon, $every6h) `
+    -Principal $principal -Settings $settings -Force | Out-Null
+  Start-ScheduledTask -TaskName $CheckTaskName
+  Write-Host 'Automatic AionUi updates are on: checking at sign-in and every 6 hours (first check running now).'
+  Write-Host "Log: $(Join-Path $UpdatesDir 'check.log')"
+  exit 0
+}
+
+# --- Manual update: hand off to a scheduled task -----------------------------------
 
 if (-not $Detached -and -not $Foreground) {
   $existing = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
@@ -128,7 +318,7 @@ if (-not $Detached -and -not $Foreground) {
   exit 0
 }
 
-# --- The update itself ---------------------------------------------------------
+# --- Manual update itself ----------------------------------------------------------
 
 $exitCode = 0
 try {
@@ -147,16 +337,7 @@ try {
       Write-Log 'Installing dependencies...'
       if ((Invoke-Logged 'bun' @('install')) -ne 0) { throw 'bun install failed.' }
     }
-    $buildArgs = @('scripts/build-with-builder.js', 'x64', '--win', '--x64')
-    if (-not $RebuildNative) { $buildArgs += '--skip-native' }
-    Write-Log "Building (node $($buildArgs -join ' '))..."
-    $buildStart = Get-Date
-    $buildExit = Invoke-Logged 'node' $buildArgs
-    if ($buildExit -ne 0) { throw "Build failed (exit $buildExit); your installed AionUi is unchanged." }
-    if (-not (Test-Path $installer) -or (Get-Item $installer).LastWriteTime -lt $buildStart) {
-      throw "The build finished but $installer was not produced."
-    }
-    Write-Log "Built $installer in $([int]((Get-Date) - $buildStart).TotalMinutes) min"
+    $installer = Invoke-Build
   } elseif (-not (Test-Path $installer)) {
     throw "No installer at $installer; run without -SkipBuild."
   }

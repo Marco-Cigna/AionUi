@@ -14,6 +14,17 @@ const rootPackageJson = JSON.parse(readFileSync(resolve(__dirname, '../../packag
   version: string;
 };
 
+// Personal fork: identify the build so the app can tell when a newer staged build exists.
+function gitHead(): string {
+  try {
+    return execSync('git rev-parse HEAD', { cwd: resolve(__dirname, '../..'), encoding: 'utf-8' }).trim();
+  } catch {
+    return '';
+  }
+}
+const buildCommit = gitHead();
+const buildTime = Date.now();
+
 // Build builtin MCP servers after main process bundle so they survive out/main/ cleanup.
 function buildMcpServersPlugin() {
   return {
@@ -159,6 +170,9 @@ export default defineConfig(({ mode }) => {
         // Personal fork: never offer upstream AionUi updates over this custom build.
         // Build with AIONUI_ENABLE_UPSTREAM_UPDATES=true to restore the updater.
         'process.env.AIONUI_FORK_BUILD': JSON.stringify(process.env.AIONUI_ENABLE_UPSTREAM_UPDATES !== 'true'),
+        // Fork update identity (see process/services/forkUpdate).
+        'process.env.AIONUI_BUILD_COMMIT': JSON.stringify(buildCommit),
+        'process.env.AIONUI_BUILD_TIME': JSON.stringify(String(buildTime)),
       },
     },
 

@@ -12,6 +12,7 @@ import { initWindowControlsBridge } from './windowControlsBridge';
 import { initNotificationBridge } from './notificationBridge';
 import { initWebuiBridge } from './webuiBridge';
 import { initThemeBridge } from './themeBridge';
+import { initForkUpdates } from '../services/forkUpdate/forkUpdateService';
 import { initUsageLimitsBridge } from '../services/usage/usageLimitsBridge';
 
 export type BridgeDependencies = Record<string, never>;
@@ -26,6 +27,7 @@ export function initAllBridges(_deps: BridgeDependencies = {}): void {
   initWebuiBridge();
   initThemeBridge();
   initUsageLimitsBridge();
+  initForkUpdates();
 }
 
 export {

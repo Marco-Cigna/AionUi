@@ -7,7 +7,13 @@ import { useAuth } from '@renderer/hooks/context/AuthContext';
 import { useLayoutContext } from '@renderer/hooks/context/LayoutContext';
 import { blurActiveElement } from '@renderer/utils/ui/focus';
 import { useThemeContext } from '@renderer/hooks/context/ThemeContext';
-import { SiderToolbar, SiderSearchEntry, SiderScheduledEntry, SiderAssistantEntry } from './SiderNav';
+import {
+  SiderAssistantEntry,
+  SiderScheduledEntry,
+  SiderSearchEntry,
+  SiderToolbar,
+  SiderUpdateNotice,
+} from './SiderNav';
 import SiderFooter from './SiderFooter';
 import UsageLimitsPanel from '@renderer/components/agent/usage/UsageLimitsPanel';
 import TeamSiderSection from './TeamSiderSection';
@@ -245,6 +251,8 @@ const Sider: React.FC<SiderProps> = ({ onSessionClick, collapsed = false }) => {
           </div>
         )}
       </div>
+      {/* Personal-fork update: staged build ready / installing / needs attention */}
+      {!isSettings && <SiderUpdateNotice collapsed={collapsed} siderTooltipProps={siderTooltipProps} />}
       {/* Plan usage (Claude Code / Codex limits, today's API spend) */}
       {!isSettings && <UsageLimitsPanel collapsed={collapsed} siderTooltipProps={siderTooltipProps} />}
       {/* Footer */}

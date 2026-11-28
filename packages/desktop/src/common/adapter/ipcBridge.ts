@@ -96,6 +96,7 @@ import type {
 } from '../update/updateTypes';
 import type { AgentMetadata } from '@/renderer/utils/model/agentTypes';
 import type { Theme } from '@/common/theme/types';
+import type { ForkUpdateRestartResult, ForkUpdateSnapshot } from '@/common/update/forkUpdateTypes';
 import type {
   ClaudeSwapSwitchRequest,
   ClaudeSwapSwitchResult,
@@ -748,6 +749,12 @@ export const update = {
   download: bridge.buildProvider<IBridgeResponse<UpdateDownloadResult>, UpdateDownloadRequest>('update.download'),
   cancelDownload: bridge.buildProvider<IBridgeResponse, UpdateDownloadCancelRequest>('update.download.cancel'),
   downloadProgress: bridge.buildEmitter<UpdateDownloadProgressEvent>('update.download.progress'),
+};
+
+// Personal-fork updates: builds staged by `scripts/update-app.ps1 -Stage` (see forkUpdateTypes.ts).
+export const forkUpdate = {
+  get: bridge.buildProvider<ForkUpdateSnapshot, void>('fork-update:get'),
+  restartToInstall: bridge.buildProvider<ForkUpdateRestartResult, void>('fork-update:restart-to-install'),
 };
 
 export const autoUpdate = {
