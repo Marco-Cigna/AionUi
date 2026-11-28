@@ -63,10 +63,29 @@ $LogFile = if ($Stage) { Join-Path $UpdatesDir 'check.log' } else { Join-Path $e
 
 # --- Helpers -----------------------------------------------------------------------
 
+function Add-LogText([string]$Text) {
+  # Logging must never stop an update: append with retries, sharing the file
+  # with readers (an editor or `tail -f` holding it open), and give up quietly.
+  for ($attempt = 0; $attempt -lt 5; $attempt++) {
+    try {
+      $stream = [IO.File]::Open($LogFile, [IO.FileMode]::Append, [IO.FileAccess]::Write, [IO.FileShare]::ReadWrite)
+      try {
+        $bytes = [Text.Encoding]::UTF8.GetBytes($Text + [Environment]::NewLine)
+        $stream.Write($bytes, 0, $bytes.Length)
+      } finally {
+        $stream.Dispose()
+      }
+      return
+    } catch {
+      Start-Sleep -Milliseconds 200
+    }
+  }
+}
+
 function Write-Log([string]$Message) {
   $line = '{0}  {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Message
-  New-Item -ItemType Directory -Force -Path (Split-Path -Parent $LogFile) | Out-Null
-  Add-Content -Path $LogFile -Value $line -Encoding UTF8
+  try { New-Item -ItemType Directory -Force -Path (Split-Path -Parent $LogFile) | Out-Null } catch {}
+  Add-LogText $line
   Write-Host $line
 }
 
@@ -100,7 +119,7 @@ function Invoke-Logged([string]$File, [string[]]$Arguments) {
   $previous = $ErrorActionPreference
   $ErrorActionPreference = 'Continue'
   try {
-    & $File @Arguments 2>&1 | ForEach-Object { Add-Content -Path $LogFile -Value "$_" -Encoding UTF8 }
+    & $File @Arguments 2>&1 | ForEach-Object { Add-LogText "$_" }
     return $LASTEXITCODE
   } finally {
     $ErrorActionPreference = $previous
