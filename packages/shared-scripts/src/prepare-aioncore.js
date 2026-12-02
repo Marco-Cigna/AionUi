@@ -86,6 +86,15 @@ function writeJson(filePath, payload) {
   fs.writeFileSync(filePath, JSON.stringify(payload, null, 2) + '\n', 'utf-8');
 }
 
+function readJsonSafe(filePath) {
+  if (!fs.existsSync(filePath)) return null;
+  try {
+    return JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+  } catch {
+    return null;
+  }
+}
+
 function getBinaryName(platform) {
   return platform === 'win32' ? 'aioncore.exe' : 'aioncore';
 }
@@ -444,6 +453,36 @@ function prepareAioncore(options) {
   const { projectRoot, platform, arch, version = 'latest' } = options;
   const runtimeKey = `${platform}-${arch}`;
   const actionsRunId = (process.env.AIONUI_BACKEND_RUN_ID || '').trim();
+  const localBundleDir = (process.env.AIONUI_BACKEND_LOCAL_BUNDLE_DIR || '').trim();
+  const forceDownload = ['1', 'true'].includes((process.env.AIONUI_BACKEND_FORCE_DOWNLOAD || '').trim().toLowerCase());
+
+  const targetDir = path.join(projectRoot, 'resources', 'bundled-aioncore', runtimeKey);
+  const binaryName = getBinaryName(platform);
+  const targetBinaryPath = path.join(targetDir, binaryName);
+  const manifestPath = path.join(targetDir, 'manifest.json');
+
+  // 0. Preserve an explicitly installed local build (`sourceType: "local"`) unless overridden.
+  if (!actionsRunId && !localBundleDir && !forceDownload) {
+    const existingManifest = readJsonSafe(manifestPath);
+    if (existingManifest && existingManifest.sourceType === 'local') {
+      if (!fs.existsSync(targetBinaryPath)) {
+        throw new Error(
+          `Local aioncore manifest found at ${manifestPath}, but binary is missing at ${targetBinaryPath}. ` +
+            'Re-run scripts/use-local-aioncore.js or set AIONUI_BACKEND_FORCE_DOWNLOAD=1 to download upstream.'
+        );
+      }
+      ensureExecutableMode(targetBinaryPath);
+      const managedManifestPath = path.join(targetDir, 'managed-resources', 'manifest.json');
+      if (!fs.existsSync(managedManifestPath)) {
+        prepareManagedResources(targetBinaryPath, targetDir);
+      }
+      verifyPreparedAioncoreBundle(projectRoot, platform, arch);
+      console.log(
+        `Using local aioncore build for ${runtimeKey} (version: ${existingManifest.version || 'local'}) [source=local]`
+      );
+      return { prepared: true, dir: targetDir, sourceType: 'local' };
+    }
+  }
 
   let tag = null;
   if (!actionsRunId) {
@@ -460,10 +499,6 @@ function prepareAioncore(options) {
     }
   }
 
-  const targetDir = path.join(projectRoot, 'resources', 'bundled-aioncore', runtimeKey);
-  const binaryName = getBinaryName(platform);
-  const targetBinaryPath = path.join(targetDir, binaryName);
-
   console.log(
     `Preparing aioncore for ${runtimeKey} (${actionsRunId ? `actions run: ${actionsRunId}` : `version: ${tag}`})`
   );
@@ -471,7 +506,6 @@ function prepareAioncore(options) {
   removeDirectorySafe(targetDir);
   ensureDirectory(targetDir);
 
-  const localBundleDir = (process.env.AIONUI_BACKEND_LOCAL_BUNDLE_DIR || '').trim();
   if (localBundleDir) {
     const resolvedLocalBundleDir = path.resolve(localBundleDir);
     const localBinaryPath = path.join(resolvedLocalBundleDir, binaryName);
@@ -583,9 +617,72 @@ function prepareAioncore(options) {
   throw new Error(`aioncore binary not found for ${runtimeKey} (tag: ${tag})`);
 }
 
+/**
+ * Install a locally built aioncore binary into `resources/bundled-aioncore/{platform}-{arch}`
+ * with `sourceType: "local"` so subsequent builds ship it without downloading upstream.
+ *
+ * @param {object} options
+ * @param {string} options.projectRoot
+ * @param {string} options.platform
+ * @param {string} options.arch
+ * @param {string} options.binaryPath
+ * @param {string} [options.version]
+ * @param {string} [options.commit]
+ * @param {boolean} [options.refreshManagedResources]
+ * @returns {{ prepared: true; dir: string; sourceType: 'local'; manifest: object }}
+ */
+function installLocalAioncore(options) {
+  const {
+    projectRoot,
+    platform,
+    arch,
+    binaryPath,
+    version = 'local',
+    commit = '',
+    refreshManagedResources = false,
+  } = options;
+  const resolvedBinaryPath = path.resolve(binaryPath);
+  if (!fs.existsSync(resolvedBinaryPath) || !fs.statSync(resolvedBinaryPath).isFile()) {
+    throw new Error(`Local aioncore binary not found: ${resolvedBinaryPath}`);
+  }
+
+  const runtimeKey = `${platform}-${arch}`;
+  const targetDir = path.join(projectRoot, 'resources', 'bundled-aioncore', runtimeKey);
+  const binaryName = getBinaryName(platform);
+  const targetBinaryPath = path.join(targetDir, binaryName);
+
+  ensureDirectory(targetDir);
+  copyFileSafe(resolvedBinaryPath, targetBinaryPath);
+  ensureExecutableMode(targetBinaryPath);
+
+  const managedManifestPath = path.join(targetDir, 'managed-resources', 'manifest.json');
+  if (refreshManagedResources || !fs.existsSync(managedManifestPath)) {
+    prepareManagedResources(targetBinaryPath, targetDir);
+  }
+
+  const source = { path: resolvedBinaryPath };
+  if (commit) {
+    source.commit = commit;
+  }
+  const manifest = {
+    platform,
+    arch,
+    version,
+    generatedAt: new Date().toISOString(),
+    sourceType: 'local',
+    source,
+    files: [binaryName, 'managed-resources/'],
+  };
+  writeJson(path.join(targetDir, 'manifest.json'), manifest);
+  verifyPreparedAioncoreBundle(projectRoot, platform, arch);
+  console.log(`  Installed local aioncore: resources/bundled-aioncore/${runtimeKey}/${binaryName} [source=local]`);
+  return { prepared: true, dir: targetDir, sourceType: 'local', manifest };
+}
+
 module.exports = {
   getActionsArtifactMissingMessage,
   getActionsArtifactName,
+  installLocalAioncore,
   prepareAioncore,
   verifyPreparedAioncoreBundle,
 };

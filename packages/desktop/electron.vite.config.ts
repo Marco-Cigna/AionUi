@@ -22,7 +22,30 @@ function gitHead(): string {
     return '';
   }
 }
-const buildCommit = gitHead();
+function localAioncoreCommit(): string {
+  try {
+    const arch = (process.env.AIONUI_BACKEND_ARCH || process.env.npm_config_target_arch || process.arch).trim();
+    const manifestPath = resolve(
+      __dirname,
+      `../../resources/bundled-aioncore/${process.platform}-${arch}/manifest.json`
+    );
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf-8')) as {
+      sourceType?: string;
+      source?: { commit?: string };
+    };
+    if (manifest.sourceType === 'local' && typeof manifest.source?.commit === 'string' && manifest.source.commit) {
+      return manifest.source.commit.slice(0, 12);
+    }
+  } catch {
+    // No local AionCore manifest present.
+  }
+  return '';
+}
+const uiCommit = gitHead();
+const coreCommit = localAioncoreCommit();
+const buildCommit =
+  (process.env.AIONUI_BUILD_COMMIT || '').trim() ||
+  (uiCommit && coreCommit ? `${uiCommit}+core:${coreCommit}` : uiCommit);
 const buildTime = Date.now();
 
 // Build builtin MCP servers after main process bundle so they survive out/main/ cleanup.

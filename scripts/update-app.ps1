@@ -46,6 +46,10 @@ param(
   [switch]$SkipBuild,
   # Rebuild native modules (only needed when native dependencies changed).
   [switch]$RebuildNative,
+  # Rebuild the sibling AionCore Rust binary before packaging.
+  [switch]$RebuildAionCore,
+  # Optional path to a local AionCore checkout (defaults to sibling ..\AionCore if present).
+  [string]$AionCoreDir = '',
   # Manual update: do not start AionUi after installing.
   [switch]$NoRelaunch,
   # Manual update: run in this window instead of a scheduled task (the window must stay open).
@@ -174,8 +178,67 @@ function Set-CheckStatus([string]$State, [string]$Message = '') {
   if ($Message) { Write-Log "Status: $State ($Message)" } else { Write-Log "Status: $State" }
 }
 
+function Resolve-AionCoreDir {
+  if ($AionCoreDir) { return (Resolve-Path $AionCoreDir).Path }
+  if ($env:AIONCORE_DIR -and (Test-Path $env:AIONCORE_DIR)) { return (Resolve-Path $env:AIONCORE_DIR).Path }
+  $sibling = Join-Path (Split-Path -Parent $RepoRoot) 'AionCore'
+  if (Test-Path (Join-Path $sibling 'Cargo.toml')) { return $sibling }
+  return $null
+}
+
+function Get-LocalAionCoreCommit([string]$CoreDir) {
+  if (-not $CoreDir) { return '' }
+  $previous = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try {
+    $out = & git -C $CoreDir rev-parse HEAD 2>$null
+    if ($LASTEXITCODE -eq 0 -and $out) { return "$out".Trim() }
+    return ''
+  } finally {
+    $ErrorActionPreference = $previous
+  }
+}
+
+function Sync-LocalAionCore([string]$CoreDir, [switch]$AutoBuild) {
+  if (-not $CoreDir) { return '' }
+  $coreCommit = Get-LocalAionCoreCommit $CoreDir
+  $releaseBin = Join-Path $CoreDir 'target\release\aioncore.exe'
+  $bundledManifestPath = Join-Path $RepoRoot 'resources\bundled-aioncore\win32-x64\manifest.json'
+  $bundledManifest = Read-JsonFile $bundledManifestPath
+  $bundledCommit = if ($bundledManifest -and $bundledManifest.sourceType -eq 'local' -and $bundledManifest.source) {
+    "$($bundledManifest.source.commit)"
+  } else {
+    ''
+  }
+
+  $needsBuild = $RebuildAionCore -or ($AutoBuild -and ((-not (Test-Path $releaseBin)) -or ($coreCommit -and $bundledCommit -ne $coreCommit)))
+  if ($needsBuild) {
+    $cargoBin = Join-Path $env:USERPROFILE '.cargo\bin'
+    if (Test-Path $cargoBin) { $env:Path = "$cargoBin;$env:Path" }
+    Write-Log "Building local AionCore in $CoreDir..."
+    Push-Location $CoreDir
+    try {
+      $cargoExit = Invoke-Logged 'cargo' @('build', '--release', '-p', 'aionui-app')
+      if ($cargoExit -ne 0) { throw "Local AionCore build failed (exit $cargoExit)." }
+    } finally {
+      Pop-Location
+    }
+  }
+
+  if (Test-Path $releaseBin) {
+    Write-Log "Copying local AionCore binary into bundled resources..."
+    $copyExit = Invoke-Logged 'node' @('scripts/use-local-aioncore.js', '--aioncore-dir', $CoreDir)
+    if ($copyExit -ne 0) { throw "Failed to stage local AionCore binary (exit $copyExit)." }
+  }
+  return $coreCommit
+}
+
 function Invoke-Build {
   # Build the Windows x64 installer from the working tree; return its path.
+  $coreDir = Resolve-AionCoreDir
+  if ($coreDir) {
+    Sync-LocalAionCore $coreDir -AutoBuild:$Stage | Out-Null
+  }
   $version = (Get-Content (Join-Path $RepoRoot 'package.json') -Raw | ConvertFrom-Json).version
   $installer = Join-Path $RepoRoot "out\AionUi-$version-win-x64.exe"
   $buildArgs = @('scripts/build-with-builder.js', 'x64', '--win', '--x64')
@@ -241,23 +304,28 @@ function Invoke-Stage {
   }
 
   $head = Invoke-Git @('rev-parse', 'HEAD')
+  $coreDir = Resolve-AionCoreDir
+  $coreCommit = Get-LocalAionCoreCommit $coreDir
+  $buildId = if ($coreCommit) { "$head+core:$($coreCommit.Substring(0, [Math]::Min(12, $coreCommit.Length)))" } else { $head }
   $installed = Read-JsonFile (Join-Path $UpdatesDir 'installed.json')
   $staged = Read-JsonFile (Join-Path $UpdatesDir 'staged.json')
-  if ($installed -and $installed.commit -eq $head) { Set-CheckStatus 'up-to-date'; return }
-  if ($staged -and $staged.commit -eq $head -and (Test-Path $staged.installer)) { Set-CheckStatus 'staged'; return }
+  if ($installed -and $installed.commit -eq $buildId) { Set-CheckStatus 'up-to-date'; return }
+  if ($staged -and $staged.commit -eq $buildId -and (Test-Path $staged.installer)) { Set-CheckStatus 'staged'; return }
 
   Set-CheckStatus 'building' "Building $($head.Substring(0, 7))"
+  $env:AIONUI_BUILD_COMMIT = $buildId
   $built = Invoke-Build
   $target = Join-Path $UpdatesDir "AionUi-$($head.Substring(0, 12)).exe"
   Copy-Item $built $target -Force
   Get-ChildItem $UpdatesDir -Filter 'AionUi-*.exe' | Where-Object { $_.FullName -ne $target } | Remove-Item -Force
 
   $range = $null
-  if ($installed -and $installed.commit) {
+  $installedUiCommit = if ($installed -and $installed.commit) { ($installed.commit -split '\+core:')[0] } else { $null }
+  if ($installedUiCommit) {
     $previous = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
-    & git merge-base --is-ancestor $installed.commit $head 2>$null
-    if ($LASTEXITCODE -eq 0) { $range = "$($installed.commit)..$head" }
+    & git merge-base --is-ancestor $installedUiCommit $head 2>$null
+    if ($LASTEXITCODE -eq 0) { $range = "$installedUiCommit..$head" }
     $ErrorActionPreference = $previous
   }
   $logArgs = @('log', '--no-merges', '--format=%s', '-n', '30')
@@ -265,7 +333,7 @@ function Invoke-Stage {
   $changes = @((Invoke-Git $logArgs) -split "`n" | Where-Object { $_ })
 
   Write-JsonFile (Join-Path $UpdatesDir 'staged.json') ([ordered]@{
-      commit      = $head
+      commit      = $buildId
       built_at_ms = (Get-NowMs)
       installer   = $target
       changes     = $changes
@@ -322,6 +390,8 @@ if (-not $Detached -and -not $Foreground) {
   if ($SyncUpstream) { $forward += '-SyncUpstream' }
   if ($SkipBuild) { $forward += '-SkipBuild' }
   if ($RebuildNative) { $forward += '-RebuildNative' }
+  if ($RebuildAionCore) { $forward += '-RebuildAionCore' }
+  if ($AionCoreDir) { $forward += @('-AionCoreDir', "`"$AionCoreDir`"") }
   if ($NoRelaunch) { $forward += '-NoRelaunch' }
   $arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`" -Detached $($forward -join ' ')"
   $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $arguments -WorkingDirectory $RepoRoot
