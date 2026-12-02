@@ -199,7 +199,7 @@ function Get-LocalAionCoreCommit([string]$CoreDir) {
   }
 }
 
-function Sync-LocalAionCore([string]$CoreDir, [switch]$AutoBuild) {
+function Sync-LocalAionCore([string]$CoreDir) {
   if (-not $CoreDir) { return '' }
   $coreCommit = Get-LocalAionCoreCommit $CoreDir
   $releaseBin = Join-Path $CoreDir 'target\release\aioncore.exe'
@@ -211,7 +211,10 @@ function Sync-LocalAionCore([string]$CoreDir, [switch]$AutoBuild) {
     ''
   }
 
-  $needsBuild = $RebuildAionCore -or ($AutoBuild -and ((-not (Test-Path $releaseBin)) -or ($coreCommit -and $bundledCommit -ne $coreCommit)))
+  # Rebuild whenever the bundled binary is not from the checkout's HEAD. The
+  # manifest is stamped with HEAD at copy time, so copying an older release
+  # binary would label it current and later checks would never rebuild it.
+  $needsBuild = $RebuildAionCore -or (-not (Test-Path $releaseBin)) -or ($coreCommit -and $bundledCommit -ne $coreCommit)
   if ($needsBuild) {
     $cargoBin = Join-Path $env:USERPROFILE '.cargo\bin'
     if (Test-Path $cargoBin) { $env:Path = "$cargoBin;$env:Path" }
@@ -237,7 +240,7 @@ function Invoke-Build {
   # Build the Windows x64 installer from the working tree; return its path.
   $coreDir = Resolve-AionCoreDir
   if ($coreDir) {
-    Sync-LocalAionCore $coreDir -AutoBuild:$Stage | Out-Null
+    Sync-LocalAionCore $coreDir | Out-Null
   }
   $version = (Get-Content (Join-Path $RepoRoot 'package.json') -Raw | ConvertFrom-Json).version
   $installer = Join-Path $RepoRoot "out\AionUi-$version-win-x64.exe"
