@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Button, Input, Message } from '@arco-design/web-react';
+import { Alert, Button, Input, Message, Tag } from '@arco-design/web-react';
 import type { RefInputType } from '@arco-design/web-react/es/Input/interface';
 import { Plus } from '@icon-park/react';
 import { useTranslation } from 'react-i18next';
@@ -11,6 +11,12 @@ import { useLayoutContext } from '@/renderer/hooks/context/LayoutContext';
 import AionModal from '@renderer/components/base/AionModal';
 import { WorkspaceFolderSelect } from '@renderer/components/workspace';
 import { getConversationCreateErrorMessage } from '@renderer/pages/conversation/utils/conversationCreateError';
+import {
+  DEFAULT_ROLE_TEMPLATES,
+  suggestMaxWorkers,
+  TEAM_PRESETS,
+  type TeamPresetDefinition,
+} from '../efficiency/teamPresets';
 import { useTeamAssistantOptions } from '../hooks/useTeamAssistantOptions';
 import type { TeamAssistantOption } from './assistantSelectUtils';
 import { resolveDefaultTeamAgentModel } from './teamCreateModelResolver';
@@ -42,6 +48,7 @@ const TeamCreateModal: React.FC<Props> = ({ visible, onClose, onCreated }) => {
   const [selectedMembers, setSelectedMembers] = useState<TeamMemberDraft[]>([]);
   const [leaderSelectionId, setLeaderSelectionId] = useState<string | undefined>(undefined);
   const [workspace, setWorkspace] = useState('');
+  const [selectedPreset, setSelectedPreset] = useState<TeamPresetDefinition | null>(null);
   const [loading, setLoading] = useState(false);
   // 窄屏专用：助手选择器以下拉列表形式，锚在“添加成员”按钮上按需唤出。
   const [assistantDropdownOpen, setAssistantDropdownOpen] = useState(false);
@@ -57,9 +64,43 @@ const TeamCreateModal: React.FC<Props> = ({ visible, onClose, onCreated }) => {
     setSelectedMembers([]);
     setLeaderSelectionId(undefined);
     setWorkspace('');
+    setSelectedPreset(null);
     setAssistantDropdownOpen(false);
     onClose();
   };
+
+  const applyPreset = (preset: TeamPresetDefinition) => {
+    if (allAssistants.length === 0) return;
+    const pickAssistant = (preferred: string[]) => {
+      for (const backend of preferred) {
+        const hit = allAssistants.find((a) => a.backend.toLowerCase().includes(backend));
+        if (hit) return hit;
+      }
+      return allAssistants[0];
+    };
+    const nextDrafts: TeamMemberDraft[] = [];
+    let nextLeaderId: string | undefined;
+    preset.slots.forEach((slot, index) => {
+      const assistant = pickAssistant(slot.preferredBackends);
+      if (!assistant) return;
+      const selectionId = `${preset.id}-${index}-${Date.now()}`;
+      nextDrafts.push({
+        selectionId,
+        assistant: { ...assistant, name: slot.label },
+      });
+      if (slot.role === 'leader' && !nextLeaderId) {
+        nextLeaderId = selectionId;
+      }
+    });
+    setSelectedPreset(preset);
+    setSelectedMembers(nextDrafts);
+    setLeaderSelectionId(nextLeaderId ?? nextDrafts[0]?.selectionId);
+  };
+
+  const hasMixedProviders = useMemo(() => {
+    const backends = new Set(selectedMembers.map((m) => m.assistant.backend.toLowerCase()));
+    return backends.size > 1;
+  }, [selectedMembers]);
 
   const handleSelectAssistant = (assistant: TeamAssistantOption) => {
     const draft = {
@@ -131,6 +172,22 @@ const TeamCreateModal: React.FC<Props> = ({ visible, onClose, onCreated }) => {
       if (result.__bridgeError) {
         Message.error(getConversationCreateErrorMessage(result.message ?? t('team.create.error'), t));
         return;
+      }
+
+      if (selectedPreset) {
+        const suggestedCap = Math.min(selectedPreset.defaultMaxWorkers, suggestMaxWorkers());
+        void ipcBridge.team.updateEfficiencySettings
+          .invoke({
+            team_id: team.id,
+            settings: {
+              max_workers: Math.max(1, suggestedCap),
+              lead_only_chat: selectedPreset.leadOnlyChat,
+              role_templates: DEFAULT_ROLE_TEMPLATES,
+            },
+          })
+          .catch(() => {
+            // Best-effort preset settings seed; user can adjust later in Team Settings.
+          });
       }
 
       onCreated(team);
@@ -217,12 +274,46 @@ const TeamCreateModal: React.FC<Props> = ({ visible, onClose, onCreated }) => {
       </section>
 
       <section className='flex min-h-0 flex-col px-20px pb-14px pt-12px' data-testid='team-create-details-pane'>
+        {allAssistants.length > 0 ? (
+          <div className='mb-10px flex flex-wrap items-center gap-6px'>
+            <span className='text-12px font-500 text-t-tertiary'>
+              {t('team.efficiency.presets.label', { defaultValue: 'Presets:' })}
+            </span>
+            {TEAM_PRESETS.map((preset) => (
+              <Tag
+                key={preset.id}
+                checkable
+                checked={selectedPreset?.id === preset.id}
+                size='small'
+                className='cursor-pointer'
+                onClick={() => applyPreset(preset)}
+              >
+                {t(preset.nameKey, { defaultValue: preset.defaultName })}
+              </Tag>
+            ))}
+          </div>
+        ) : null}
         <TeamMemberDraftList
           members={selectedMembers}
           leaderSelectionId={leaderSelectionId}
           onLeaderChange={setLeaderSelectionId}
           onRemove={handleRemoveDraft}
         />
+        {hasMixedProviders && workspace ? (
+          <div className='mt-8px'>
+            <Alert
+              type='info'
+              content={
+                <span className='text-12px'>
+                  {t('team.efficiency.mixedRulesHint', {
+                    defaultValue:
+                      'Mixed-provider team: keep shared project rules in AGENTS.md so Claude, Codex, and Gemini follow the same instructions.',
+                  })}
+                </span>
+              }
+            />
+          </div>
+        ) : null}
         <div className='mt-14px shrink-0 border-t border-border-2 pt-14px'>{teamFields}</div>
       </section>
     </div>

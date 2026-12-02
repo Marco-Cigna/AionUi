@@ -526,9 +526,31 @@ Please check your local CLI tool authentication status`,
     },
     [setAtPath]
   );
-  const { openFileSelector, onSlashBuiltinCommand } = useOpenFileSelector({
+  const { openFileSelector, onSlashBuiltinCommand: onFileSlashBuiltinCommand } = useOpenFileSelector({
     onFilesSelected: appendSelectedFiles,
   });
+
+  const mergedSlashCommands = useMemo(() => {
+    const extras = teamRuntime?.extraSlashCommands;
+    if (!extras?.length) return slashCommands;
+    const extraNames = new Set(extras.map((item) => item.name.toLowerCase()));
+    return [...extras, ...slashCommands.filter((item) => !extraNames.has(item.name.toLowerCase()))];
+  }, [slashCommands, teamRuntime?.extraSlashCommands]);
+
+  const onSlashBuiltinCommand = useCallback(
+    (name: string) => {
+      const lower = name.toLowerCase();
+      if (
+        teamRuntime?.onExecuteTeamSlashCommand &&
+        teamRuntime.extraSlashCommands?.some((item) => item.name.toLowerCase() === lower)
+      ) {
+        teamRuntime.onExecuteTeamSlashCommand(lower);
+        return;
+      }
+      onFileSlashBuiltinCommand(name);
+    },
+    [onFileSlashBuiltinCommand, teamRuntime]
+  );
 
   const { entries: attachEntries, hiddenFileInput: attachHiddenInput } = useAttachEntry({
     openFileSelector,
@@ -909,7 +931,7 @@ Please check your local CLI tool authentication status`,
           </>
         }
         onSend={onSendHandler}
-        slash_commands={slashCommands}
+        slash_commands={mergedSlashCommands}
         onSlashBuiltinCommand={onSlashBuiltinCommand}
         allowSendWhileLoading
         compactActions={false}

@@ -80,6 +80,17 @@ import type {
   ITeamTeammateMessageEvent,
   ITeamInterruptAgentResponse,
   TTeam,
+  TTeamEfficiencySettings,
+  TTeamHandoffRequest,
+  TTeamHandoffResponse,
+  TTeamPauseStateResponse,
+  TTeamResourceLock,
+  TTeamSleepAgentResponse,
+  TTeamTaskResult,
+  TTeamUsageSummary,
+  TUpdateTeamEfficiencySettings,
+  TSwitchLeadProviderRequest,
+  TSwitchLeadProviderResponse,
   TeamAssistant,
   TeamContextResetResponse,
 } from '../types/team/teamTypes';
@@ -2398,6 +2409,54 @@ export const team = {
   ),
   resetAgentContext: httpPost<TeamContextResetResponse, { team_id: string; slot_id: string }>(
     (p) => `/api/teams/${p.team_id}/agents/${p.slot_id}/context/reset`
+  ),
+  getUsage: httpGet<
+    TTeamUsageSummary,
+    { team_id: string; slot_id?: string; task_id?: string; since_ms?: number; limit?: number }
+  >((p) => {
+    const q = new URLSearchParams();
+    if (p.slot_id) q.set('slot_id', p.slot_id);
+    if (p.task_id) q.set('task_id', p.task_id);
+    if (p.since_ms != null) q.set('since_ms', String(p.since_ms));
+    if (p.limit != null) q.set('limit', String(p.limit));
+    const qs = q.toString();
+    return `/api/teams/${p.team_id}/usage${qs ? `?${qs}` : ''}`;
+  }),
+  getEfficiencySettings: httpGet<TTeamEfficiencySettings, { team_id: string }>(
+    (p) => `/api/teams/${p.team_id}/efficiency-settings`
+  ),
+  updateEfficiencySettings: httpPatch<
+    TTeamEfficiencySettings,
+    { team_id: string; settings: TUpdateTeamEfficiencySettings }
+  >(
+    (p) => `/api/teams/${p.team_id}/efficiency-settings`,
+    (p) => p.settings
+  ),
+  handoffAgent: httpPost<TTeamHandoffResponse, TTeamHandoffRequest>(
+    (p) => `/api/teams/${p.team_id}/agents/${p.slot_id}/handoff`,
+    (p) => ({
+      reason: p.reason,
+      summary: p.summary,
+      force_now: p.force_now ?? false,
+    })
+  ),
+  sleepAgent: httpPost<TTeamSleepAgentResponse, { team_id: string; slot_id: string }>(
+    (p) => `/api/teams/${p.team_id}/agents/${p.slot_id}/sleep`
+  ),
+  pauseTeam: httpPost<TTeamPauseStateResponse, { team_id: string }>((p) => `/api/teams/${p.team_id}/pause`),
+  resumeTeam: httpPost<TTeamPauseStateResponse, { team_id: string }>((p) => `/api/teams/${p.team_id}/resume`),
+  listLocks: httpGet<TTeamResourceLock[], { team_id: string }>((p) => `/api/teams/${p.team_id}/locks`),
+  getTaskResult: httpGet<TTeamTaskResult, { team_id: string; task_id: string }>(
+    (p) => `/api/teams/${p.team_id}/tasks/${p.task_id}/result`
+  ),
+  switchLeadProvider: httpPost<TSwitchLeadProviderResponse, TSwitchLeadProviderRequest>(
+    (p) => `/api/teams/${p.team_id}/lead/switch-provider`,
+    (p) => ({
+      backend: p.backend,
+      model: p.model,
+      reason: p.reason,
+      force_now: p.force_now ?? false,
+    })
   ),
   cancelRun: httpPost<void, ICancelTeamRunParams>(
     (p) => `/api/teams/${p.team_id}/runs/${p.team_run_id}/cancel`,

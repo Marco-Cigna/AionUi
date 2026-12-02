@@ -1,5 +1,5 @@
-import { Button, Dropdown, Menu, Message, Modal, Spin, Tooltip } from '@arco-design/web-react';
-import { FullScreen, Left, MoreOne, OffScreen, Peoples, Platte, Right } from '@icon-park/react';
+import { Button, Dropdown, Menu, Message, Modal, Spin, Tag, Tooltip } from '@arco-design/web-react';
+import { FullScreen, Left, MoreOne, OffScreen, Peoples, Platte, Right, SettingTwo } from '@icon-park/react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import useSWR, { useSWRConfig } from 'swr';
@@ -27,8 +27,11 @@ import TeamTabs from './components/TeamTabs';
 import TeamChatView from './components/TeamChatView';
 import TeamAgentIdentity from './components/TeamAgentIdentity';
 import TeamViewToggle from './components/TeamViewToggle';
-import TeamActivityView from './activity/TeamActivityView';
 import TeamWarmupOverlay from './components/TeamWarmupOverlay';
+import TeamEfficiencyBoard from './efficiency/TeamEfficiencyBoard';
+import TeamSettingsModal from './efficiency/TeamSettingsModal';
+import { useTeamEfficiency } from './efficiency/useTeamEfficiency';
+import { getSendBoxDraftHook } from '@renderer/hooks/chat/useSendBoxDraft';
 import { useTeamViewMode } from './hooks/useTeamViewMode';
 import { useTeamWarmup, type TeamWarmupMemberState, type TeamWarmupPhase } from './hooks/useTeamWarmup';
 import { TeamTabsProvider, useTeamTabs } from './hooks/TeamTabsContext';
@@ -62,10 +65,14 @@ function isAcpLikeBackend(backend: string | undefined): boolean {
 type TeamPageContentProps = {
   team: TTeam;
   onRenameTeam: (new_name: string) => Promise<boolean>;
+  onMutateTeam: () => Promise<unknown>;
   warmupPhase: TeamWarmupPhase;
   warmupRuntimeStatus: Map<string, TeamWarmupMemberState>;
   onRetryWarmup: () => void;
 };
+
+const useLeadAcpDraft = getSendBoxDraftHook('acp', { _type: 'acp', atPath: [], content: '', uploadFile: [] });
+const useLeadAionrsDraft = getSendBoxDraftHook('aionrs', { _type: 'aionrs', atPath: [], content: '', uploadFile: [] });
 
 const configErrorMessageKey = (error: unknown) => {
   const errorKind = classifyConfigSetError(error);
@@ -376,6 +383,8 @@ const AssistantChatSlot: React.FC<{
   fallbackAvailability: TeamContextResetAvailability;
   /** 整队 warming 期间为 true —— 此时不下发手动触发器。 */
   warmupDisabled?: boolean;
+  /** Phase 6.6: hides worker send box when team is in Lead-only chat mode. */
+  hideSendBox?: boolean;
 }> = ({
   assistant,
   team_id,
@@ -390,6 +399,7 @@ const AssistantChatSlot: React.FC<{
   warmupStatus,
   fallbackAvailability,
   warmupDisabled,
+  hideSendBox,
 }) => {
   const { t } = useTranslation();
   const layout = useLayoutContext();
@@ -510,6 +520,7 @@ const AssistantChatSlot: React.FC<{
         {conversation ? (
           <TeamChatView
             conversation={conversation as TChatConversation}
+            hideSendBox={hideSendBox}
             team_id={team_id}
             slot_id={assistant.slot_id}
             assistant_name={assistant.assistant_name}
@@ -535,6 +546,7 @@ const AssistantChatSlot: React.FC<{
 const TeamPageContent: React.FC<TeamPageContentProps> = ({
   team,
   onRenameTeam,
+  onMutateTeam,
   warmupPhase,
   warmupRuntimeStatus,
   onRetryWarmup,
@@ -549,6 +561,7 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
   const [showLeftArrow, setShowLeftArrow] = useState(false);
   const [showRightArrow, setShowRightArrow] = useState(false);
   const [brandingVisible, setBrandingVisible] = useState(false);
+  const [settingsVisible, setSettingsVisible] = useState(false);
   // 视图模式（并行/单聊），按团队记忆。单聊 = 全屏当前选中成员。
   const [viewMode, setViewMode] = useTeamViewMode(team.id);
   const isSingleView = viewMode === 'single';
@@ -556,6 +569,29 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
   const activeAssistant = assistants.find((assistant) => assistant.slot_id === activeSlotId);
   const leadAssistant = assistants.find((assistant) => assistant.role === 'leader');
   const teamRun = useTeamRunView(team.id);
+  const efficiency = useTeamEfficiency(team.id, assistants);
+  const leadAcpDraft = useLeadAcpDraft(leadAssistant?.conversation_id ?? '');
+  const leadAionrsDraft = useLeadAionrsDraft(leadAssistant?.conversation_id ?? '');
+
+  const handlePrefillLeadChat = useCallback(
+    (text: string) => {
+      if (!leadAssistant?.slot_id || !leadAssistant.conversation_id) return;
+      switchTab(leadAssistant.slot_id);
+      if (leadAssistant.assistant_backend === 'aionrs') {
+        leadAionrsDraft.mutate((prev) => ({ ...prev, content: text }));
+      } else {
+        leadAcpDraft.mutate((prev) => ({ ...prev, content: text }));
+      }
+    },
+    [
+      leadAcpDraft,
+      leadAionrsDraft,
+      leadAssistant?.assistant_backend,
+      leadAssistant?.conversation_id,
+      leadAssistant?.slot_id,
+      switchTab,
+    ]
+  );
 
   // 进团队 warmup：以团队会话整体就绪为闸门（ensureSession resolve = 全员成功）。遮罩覆盖对话区。
   // runtimeStatus 是各成员逐个的真实唤醒信号，用于遮罩头像的「唤醒中→点亮」及失败态定位。
@@ -818,6 +854,21 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
           onRenameTitle={onRenameTeam}
           headerExtra={
             <>
+              {efficiency.settings.paused ? (
+                <Tag color='orangered' size='small'>
+                  {t('team.efficiency.pausedBadge', { defaultValue: 'Paused' })}
+                </Tag>
+              ) : null}
+              <Tooltip content={t('team.efficiency.settingsBtn', { defaultValue: 'Team settings' })} position='bottom'>
+                <Button
+                  type='text'
+                  size='small'
+                  data-testid='team-settings-open'
+                  aria-label={t('team.efficiency.settingsBtn', { defaultValue: 'Team settings' })}
+                  icon={<SettingTwo theme='outline' size='16' fill='currentColor' />}
+                  onClick={() => setSettingsVisible(true)}
+                />
+              </Tooltip>
               <Tooltip content={t('team.branding.title', 'Customize team')} position='bottom'>
                 <Button
                   type='text'
@@ -828,7 +879,7 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
                   onClick={() => setBrandingVisible(true)}
                 />
               </Tooltip>
-              {assistants.length > 1 ? <TeamViewToggle value={viewMode} onChange={setViewMode} /> : undefined}
+              <TeamViewToggle value={viewMode} onChange={setViewMode} />
             </>
           }
           headerLeading={
@@ -852,9 +903,24 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
               onRetry={onRetryWarmup}
             />
             {viewMode === 'board' ? (
-              // 看板视图：只读展现全队 mailbox 与 task-board。
               <div className='flex-1 h-full min-w-0'>
-                <TeamActivityView team={team} />
+                <TeamEfficiencyBoard
+                  team={team}
+                  assistants={assistants}
+                  colorOf={colorOf}
+                  efficiency={efficiency}
+                  leadAssistant={leadAssistant}
+                  leadConversation={(dispatchConversation as TChatConversation | null) ?? null}
+                  teamRunView={teamRun.state}
+                  onTeamRunAck={teamRun.applyAck}
+                  onTeamSlotPaused={teamRun.applyLocalPause}
+                  onRunStateStale={() => teamRun.reconcile('pause.result')}
+                  onOpenSettings={() => setSettingsVisible(true)}
+                  onLeadSwitched={async () => {
+                    await Promise.all([onMutateTeam(), mutateDispatchConversation()]);
+                  }}
+                  onPrefillLeadChat={handlePrefillLeadChat}
+                />
               </div>
             ) : isSingleView ? (
               // 单聊视图：全屏显示当前选中成员（activeSlotId），找不到时回退到 Leader。
@@ -881,6 +947,7 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
                         isLeaderSlot ? teamWarmupPhaseAvailability(warmupPhase) : assistant.context_reset.availability
                       }
                       warmupDisabled={isWarmingUp}
+                      hideSendBox={!isLeaderSlot && efficiency.settings.lead_only_chat}
                     />
                   </div>
                 );
@@ -951,6 +1018,7 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
                               : assistant.context_reset.availability
                           }
                           warmupDisabled={isWarmingUp}
+                          hideSendBox={!isLeaderSlot && efficiency.settings.lead_only_chat}
                         />
                       </div>
                     );
@@ -975,6 +1043,12 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
           </div>
         </ChatLayout>
         <TeamBrandingModal team={team} visible={brandingVisible} onClose={() => setBrandingVisible(false)} />
+        <TeamSettingsModal
+          visible={settingsVisible}
+          settings={efficiency.settings}
+          onClose={() => setSettingsVisible(false)}
+          onSave={efficiency.updateSettings}
+        />
       </TeamIdentityProvider>
     </TeamPermissionProvider>
   );
@@ -1047,6 +1121,7 @@ const TeamPage: React.FC<Props> = ({ team }) => {
       <TeamPageContent
         team={team}
         onRenameTeam={handleRenameTeam}
+        onMutateTeam={mutateTeam}
         warmupPhase={warmupPhase}
         warmupRuntimeStatus={warmupRuntimeStatus}
         onRetryWarmup={retryWarmup}

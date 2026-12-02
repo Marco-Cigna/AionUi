@@ -1,12 +1,18 @@
 import { ipcBridge } from '@/common';
 import type { ChatFileRef } from '@/common/types/chatFile';
 import type { IConversationMcpStatus, IProvider, TChatConversation, TProviderWithModel } from '@/common/config/storage';
-import { Message, Spin } from '@arco-design/web-react';
+import { Message, Modal, Spin } from '@arco-design/web-react';
 import React, { Suspense, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAionrsModelSelection } from '@/renderer/pages/conversation/platforms/aionrs/useAionrsModelSelection';
 import { isLegacyReadOnlyConversationType } from '@/renderer/pages/conversation/utils/conversationRuntime';
 import type { ITeamRunAck } from '@/common/types/team/teamTypes';
+import {
+  formatTeamStatusSummary,
+  parseLeadTeamSlashCommand,
+  TEAM_LEAD_SLASH_COMMANDS,
+  type ParsedTeamLeadSlashCommand,
+} from '../efficiency/teamSlashCommands';
 import {
   buildTeamRetryStartHandler,
   buildTeamSendRuntime,
@@ -136,7 +142,7 @@ const TeamChatView: React.FC<TeamChatViewProps> = ({
   onTeamSlotPaused,
 }) => {
   const { t } = useTranslation();
-  const { activeSlotId, switchTab } = useTeamTabs();
+  const { activeSlotId, switchTab, assistants: teamAssistants = [] } = useTeamTabs();
   const { info: presetAssistantInfo } = usePresetAssistantInfo(conversation);
   const capabilitySnapshot = conversation.extra as TeamConversationCapabilitySnapshot | undefined;
   // Single source of truth for the team greeting. Each *Chat simply forwards
@@ -153,10 +159,94 @@ const TeamChatView: React.FC<TeamChatViewProps> = ({
       isLeader={isLeader}
     />
   ) : undefined;
+  const executeLeadTeamSlashCommand = useCallback(
+    async (parsed: ParsedTeamLeadSlashCommand) => {
+      if (!team_id) return;
+      try {
+        switch (parsed.type) {
+          case 'pause': {
+            await ipcBridge.team.pauseTeam.invoke({ team_id });
+            Message.success(
+              t('team.efficiency.pausedToast', { defaultValue: 'Team paused — no new tasks will dispatch.' })
+            );
+            return;
+          }
+          case 'resume': {
+            const res = await ipcBridge.team.resumeTeam.invoke({ team_id });
+            Message.success(
+              t('team.efficiency.resumedToast', {
+                defaultValue: `Team resumed (${res.dispatched_tasks} task(s) dispatched).`,
+                count: res.dispatched_tasks,
+              })
+            );
+            return;
+          }
+          case 'handoff': {
+            if (!slot_id) return;
+            const res = await ipcBridge.team.handoffAgent.invoke({
+              team_id,
+              slot_id,
+              summary: parsed.summary,
+              reason: 'slash_handoff',
+              force_now: false,
+            });
+            Message.success(
+              t('team.efficiency.handoffSlashOk', {
+                defaultValue: `Session rotated · handoff saved to ${res.state_path}`,
+                path: res.state_path,
+              })
+            );
+            return;
+          }
+          case 'lead': {
+            const res = await ipcBridge.team.switchLeadProvider.invoke({
+              team_id,
+              backend: parsed.backend,
+              model: parsed.model,
+              reason: 'slash_lead',
+              force_now: false,
+            });
+            Message.success(res.divider_message);
+            return;
+          }
+          case 'status': {
+            const [tasks, usage, settings] = await Promise.all([
+              ipcBridge.team.listTasks.invoke({ team_id, limit: 500 }),
+              ipcBridge.team.getUsage.invoke({ team_id, limit: 100 }),
+              ipcBridge.team.getEfficiencySettings.invoke({ team_id }),
+            ]);
+            Modal.info({
+              title: t('team.efficiency.statusTitle', { defaultValue: 'Team Status (0 tokens)' }),
+              content: (
+                <pre className='m-0 whitespace-pre-wrap text-12px font-mono'>
+                  {formatTeamStatusSummary({
+                    assistants: teamAssistants,
+                    tasks,
+                    usage,
+                    settings,
+                  })}
+                </pre>
+              ),
+            });
+            return;
+          }
+        }
+      } catch (error) {
+        Message.error(error instanceof Error ? error.message : String(error));
+      }
+    },
+    [slot_id, t, teamAssistants, team_id]
+  );
+
   const teamSendMessage = useCallback<TeamSendOverride>(
     async ({ input, files }) => {
       if (!team_id) throw new Error('Missing team id for team send');
       if (isLeader) {
+        const parsed = parseLeadTeamSlashCommand(input);
+        if (parsed) {
+          await executeLeadTeamSlashCommand(parsed);
+          return;
+        }
         const ack = await ipcBridge.team.sendMessage.invoke({ team_id, input, files });
         onTeamRunAck?.(ack);
         return;
@@ -165,7 +255,7 @@ const TeamChatView: React.FC<TeamChatViewProps> = ({
       const ack = await ipcBridge.team.sendMessageToAgent.invoke({ team_id, slot_id, input, files });
       onTeamRunAck?.(ack);
     },
-    [isLeader, onTeamRunAck, slot_id, team_id]
+    [executeLeadTeamSlashCommand, isLeader, onTeamRunAck, slot_id, team_id]
   );
   const teamSendMessageOverride = team_id ? teamSendMessage : undefined;
   const resolvedAssistantBackend =
@@ -242,6 +332,15 @@ const TeamChatView: React.FC<TeamChatViewProps> = ({
           // and focusing that sendbox syncs the active tab back.
           isActive: slot_id === activeSlotId,
           onFocus: () => switchTab(slot_id),
+          extraSlashCommands: isLeader ? TEAM_LEAD_SLASH_COMMANDS : undefined,
+          onExecuteTeamSlashCommand: isLeader
+            ? (name: string) => {
+                const parsed = parseLeadTeamSlashCommand(`/${name}`);
+                if (parsed) {
+                  void executeLeadTeamSlashCommand(parsed);
+                }
+              }
+            : undefined,
         }
       : undefined;
   const content = (() => {

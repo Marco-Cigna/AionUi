@@ -292,6 +292,196 @@ export type ITeamMailboxMessage = {
   created_at: number;
 };
 
+export type TeamTaskKind = 'implement' | 'test' | 'fix' | 'research' | 'review' | 'release';
+export type TeamTaskClass = 'mechanical' | 'standard' | 'complex';
+export type TeamIdleNotifyPolicy = 'passive' | 'on_silence' | 'always';
+
+export type TTeamTaskContract = {
+  objective?: string;
+  owned_paths?: string[];
+  do_not_touch?: string[];
+  interfaces?: string[];
+  acceptance_criteria?: string[];
+  required_checks?: string[];
+  expected_handoff?: string;
+};
+
+export type TTeamRoleTemplate = {
+  kind: TeamTaskKind;
+  name: string;
+  prompt: string;
+  rules: string;
+  skills: string[];
+  mcp_allowlist: string[];
+  models_by_class: Record<string, string>;
+  reasoning_effort?: 'low' | 'medium' | 'high' | string;
+};
+
+export type TTeamEfficiencySettings = {
+  idle_notify: TeamIdleNotifyPolicy;
+  team_settled_wake: boolean;
+  background_batch_window_ms: number;
+  wake_diff_enabled: boolean;
+  delivery_retry_backoff_ms: number;
+  task_scoped_sessions: boolean;
+  context_budget_percent: number;
+  context_budget_max_tokens: number;
+  auto_rotate_on_budget: boolean;
+  auto_dispatch: boolean;
+  max_workers: number;
+  worker_idle_timeout_secs: number;
+  lead_only_chat: boolean;
+  paused: boolean;
+  auto_pause_at_limit_percent?: number | null;
+  fallback_lead_backend?: string | null;
+  fallback_lead_model?: string | null;
+  role_templates: TTeamRoleTemplate[];
+};
+
+export type TUpdateTeamEfficiencySettings = {
+  idle_notify?: TeamIdleNotifyPolicy;
+  team_settled_wake?: boolean;
+  background_batch_window_ms?: number;
+  wake_diff_enabled?: boolean;
+  delivery_retry_backoff_ms?: number;
+  task_scoped_sessions?: boolean;
+  context_budget_percent?: number;
+  context_budget_max_tokens?: number;
+  auto_rotate_on_budget?: boolean;
+  auto_dispatch?: boolean;
+  max_workers?: number;
+  worker_idle_timeout_secs?: number;
+  lead_only_chat?: boolean;
+  paused?: boolean;
+  auto_pause_at_limit_percent?: number | null;
+  fallback_lead_backend?: string | null;
+  fallback_lead_model?: string | null;
+  role_templates?: TTeamRoleTemplate[];
+};
+
+export type TTeamUsageAggregate = {
+  turns: number;
+  unknown_usage_turns: number;
+  input_tokens: number;
+  output_tokens: number;
+  cache_read_tokens: number;
+  cache_write_tokens: number;
+  thought_tokens: number;
+  avg_context_size?: number;
+  max_context_size?: number;
+  cost_usd?: number;
+  wakes_by_source: Record<string, number>;
+};
+
+export type TTeamMemberUsageSummary = {
+  slot_id: string;
+  name: string;
+  role: string;
+  backend: string;
+  latest_context_size?: number;
+  context_window?: number;
+  totals: TTeamUsageAggregate;
+};
+
+export type TTeamTaskUsageSummary = {
+  task_id: string;
+  totals: TTeamUsageAggregate;
+};
+
+export type TTeamTurnUsageRecord = {
+  id: string;
+  team_id: string;
+  slot_id: string;
+  conversation_id: string;
+  turn_id: string;
+  task_id?: string;
+  work_source: string;
+  backend: string;
+  model?: string;
+  status: string;
+  input_tokens?: number;
+  output_tokens?: number;
+  cache_read_tokens?: number;
+  cache_write_tokens?: number;
+  thought_tokens?: number;
+  context_size?: number;
+  context_window?: number;
+  cost_usd?: number;
+  started_at: number;
+  finished_at: number;
+};
+
+export type TTeamUsageSummary = {
+  team_id: string;
+  totals: TTeamUsageAggregate;
+  by_member: TTeamMemberUsageSummary[];
+  by_task: TTeamTaskUsageSummary[];
+  recent_turns: TTeamTurnUsageRecord[];
+};
+
+export type TTeamHandoffRequest = {
+  team_id: string;
+  slot_id: string;
+  reason?: string;
+  summary?: string;
+  force_now?: boolean;
+};
+
+export type TTeamHandoffResponse = {
+  team_id: string;
+  slot_id: string;
+  state_path: string;
+  archived_path?: string;
+  session_rotated: boolean;
+  runtime_status: 'ready' | 'failed';
+};
+
+export type TSwitchLeadProviderRequest = {
+  team_id: string;
+  backend: string;
+  model?: string;
+  reason?: string;
+  force_now?: boolean;
+};
+
+export type TSwitchLeadProviderResponse = {
+  team_id: string;
+  lead_slot_id: string;
+  previous_backend: string;
+  backend: string;
+  model: string;
+  state_path: string;
+  divider_message: string;
+  runtime_status: 'ready' | 'failed';
+};
+
+export type TTeamPauseStateResponse = {
+  team_id: string;
+  paused: boolean;
+  dispatched_tasks: number;
+};
+
+export type TTeamTaskResult = {
+  team_id: string;
+  task_id: string;
+  result_path: string;
+  exists: boolean;
+  content?: string;
+};
+
+export type TTeamResourceLock = {
+  resource: string;
+  holder_slot_id: string;
+  holder_label?: string;
+  acquired_at: number;
+};
+
+export type TTeamSleepAgentResponse = {
+  team_id: string;
+  slot_id: string;
+  asleep: boolean;
+};
+
 /** Read-only task for the team activity view (matches backend TeamTaskResponse; no metadata). */
 export type ITeamTaskItem = {
   id: string;
@@ -302,6 +492,12 @@ export type ITeamTaskItem = {
   owner?: string;
   blocked_by: string[];
   blocks: string[];
+  kind?: TeamTaskKind;
+  task_class?: TeamTaskClass;
+  requires_review?: boolean;
+  exclusive_resource?: string;
+  contract?: TTeamTaskContract;
+  result_path?: string;
   created_at: number;
   updated_at: number;
 };

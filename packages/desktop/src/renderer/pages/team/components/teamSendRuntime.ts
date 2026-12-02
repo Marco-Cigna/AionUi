@@ -3,6 +3,7 @@ import { isBackendHttpError } from '@/common/adapter/httpBridge';
 import type { ConversationCommandQueueRuntimeGate } from '@/renderer/pages/conversation/platforms/useConversationCommandQueue';
 import type { ITeamSlotWork, TeamSlotBlockedReason } from '@/common/types/team/teamTypes';
 import type { ChatFileRef } from '@/common/types/chatFile';
+import type { SlashCommandItem } from '@/common/chat/slash/types';
 import type { TeamRunReconcileResult, TeamRunViewState } from '../hooks/useTeamRunView';
 
 export type TeamSendBoxRuntime = {
@@ -22,6 +23,10 @@ export type TeamSendBoxRuntime = {
   isActive?: boolean;
   /** Called when this slot's sendbox gains focus, to sync tab selection. */
   onFocus?: () => void;
+  /** Extra zero-token Lead slash commands merged into the `/` menu. */
+  extraSlashCommands?: SlashCommandItem[];
+  /** Handler invoked when a built-in Lead team slash command is clicked from the `/` menu. */
+  onExecuteTeamSlashCommand?: (name: string) => void;
 };
 
 /**

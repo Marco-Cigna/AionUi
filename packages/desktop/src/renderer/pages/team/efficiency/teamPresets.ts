@@ -1,0 +1,155 @@
+/**
+ * @license
+ * Copyright 2026 AionUi (aionui.com)
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import type { TeamTaskKind, TTeamRoleTemplate } from '@/common/types/team/teamTypes';
+
+export type TeamPresetId = 'solo-reviewer' | 'standard-dev' | 'full-squad';
+
+export type TeamPresetSlot = {
+  role: 'leader' | 'teammate';
+  label: string;
+  preferredBackends: string[];
+};
+
+export type TeamPresetDefinition = {
+  id: TeamPresetId;
+  nameKey: string;
+  defaultName: string;
+  descKey: string;
+  defaultDesc: string;
+  defaultMaxWorkers: number;
+  leadOnlyChat: boolean;
+  slots: TeamPresetSlot[];
+};
+
+export const TEAM_PRESETS: TeamPresetDefinition[] = [
+  {
+    id: 'solo-reviewer',
+    nameKey: 'team.efficiency.presets.soloReviewer.name',
+    defaultName: 'Lead + Reviewer',
+    descKey: 'team.efficiency.presets.soloReviewer.desc',
+    defaultDesc: 'Lightweight 2-agent team: one Lead/builder plus an independent reviewer.',
+    defaultMaxWorkers: 1,
+    leadOnlyChat: true,
+    slots: [
+      { role: 'leader', label: 'Lead', preferredBackends: ['claude', 'codex', 'gemini'] },
+      { role: 'teammate', label: 'Reviewer', preferredBackends: ['codex', 'claude', 'gemini'] },
+    ],
+  },
+  {
+    id: 'standard-dev',
+    nameKey: 'team.efficiency.presets.standardDev.name',
+    defaultName: 'Lead + 2 Workers + Reviewer',
+    descKey: 'team.efficiency.presets.standardDev.desc',
+    defaultDesc: 'Balanced default for feature work: parallel implementation with independent review.',
+    defaultMaxWorkers: 2,
+    leadOnlyChat: true,
+    slots: [
+      { role: 'leader', label: 'Lead', preferredBackends: ['claude', 'codex', 'gemini'] },
+      { role: 'teammate', label: 'Worker-1', preferredBackends: ['claude', 'codex', 'gemini'] },
+      { role: 'teammate', label: 'Worker-2', preferredBackends: ['claude', 'codex', 'gemini'] },
+      { role: 'teammate', label: 'Reviewer', preferredBackends: ['codex', 'claude', 'gemini'] },
+    ],
+  },
+  {
+    id: 'full-squad',
+    nameKey: 'team.efficiency.presets.fullSquad.name',
+    defaultName: 'Lead + 4 Workers + Reviewer + Researcher',
+    descKey: 'team.efficiency.presets.fullSquad.desc',
+    defaultDesc: 'High-throughput squad for larger multi-module projects and parallel testing.',
+    defaultMaxWorkers: 4,
+    leadOnlyChat: true,
+    slots: [
+      { role: 'leader', label: 'Lead', preferredBackends: ['claude', 'codex', 'gemini'] },
+      { role: 'teammate', label: 'Worker-1', preferredBackends: ['claude', 'codex'] },
+      { role: 'teammate', label: 'Worker-2', preferredBackends: ['claude', 'codex'] },
+      { role: 'teammate', label: 'Worker-3', preferredBackends: ['claude', 'codex'] },
+      { role: 'teammate', label: 'Worker-4', preferredBackends: ['claude', 'codex'] },
+      { role: 'teammate', label: 'Reviewer', preferredBackends: ['codex', 'claude'] },
+      { role: 'teammate', label: 'Research', preferredBackends: ['gemini', 'claude', 'codex'] },
+    ],
+  },
+];
+
+/** Suggests a safe concurrent worker cap from CPU count (clamped to 1..6). */
+export function suggestMaxWorkers(hardwareConcurrency?: number): number {
+  const cores = hardwareConcurrency ?? (typeof navigator !== 'undefined' ? navigator.hardwareConcurrency : 4);
+  if (!Number.isFinite(cores) || cores <= 2) return 1;
+  if (cores <= 6) return 2;
+  if (cores <= 12) return 3;
+  return 4;
+}
+
+export const ALL_TASK_KINDS: TeamTaskKind[] = ['implement', 'test', 'fix', 'research', 'review', 'release'];
+
+export const DEFAULT_ROLE_TEMPLATES: TTeamRoleTemplate[] = [
+  {
+    kind: 'implement',
+    name: 'Implementer',
+    prompt:
+      'Implement the assigned task strictly inside owned_paths. Run required checks via team_run_check and write result.md.',
+    rules: 'Stay within owned_paths; never edit files listed in do_not_touch.',
+    skills: [],
+    mcp_allowlist: ['aionui-team'],
+    models_by_class: { mechanical: 'haiku', standard: 'sonnet', complex: 'sonnet' },
+    reasoning_effort: 'medium',
+  },
+  {
+    kind: 'test',
+    name: 'Tester',
+    prompt:
+      'Run verification suites via team_run_check, save screenshots as files under artifacts/, and write concise results to result.md.',
+    rules: 'Do not modify production source files unless explicitly listed in owned_paths.',
+    skills: [],
+    mcp_allowlist: ['aionui-team'],
+    models_by_class: { mechanical: 'haiku', standard: 'sonnet', complex: 'sonnet' },
+    reasoning_effort: 'low',
+  },
+  {
+    kind: 'fix',
+    name: 'Bug Fixer',
+    prompt:
+      'Reproduce the failure from evidence, apply the minimal targeted fix, verify with team_run_check, and write result.md.',
+    rules: 'Keep diffs minimal and add a regression test when feasible.',
+    skills: [],
+    mcp_allowlist: ['aionui-team'],
+    models_by_class: { mechanical: 'haiku', standard: 'sonnet', complex: 'sonnet' },
+    reasoning_effort: 'medium',
+  },
+  {
+    kind: 'research',
+    name: 'Researcher',
+    prompt:
+      'Investigate the question, compare options concisely, cite file paths/sources, and write findings to result.md.',
+    rules: 'Read-only investigation; never modify workspace code.',
+    skills: [],
+    mcp_allowlist: ['aionui-team'],
+    models_by_class: { mechanical: 'haiku', standard: 'sonnet', complex: 'sonnet' },
+    reasoning_effort: 'medium',
+  },
+  {
+    kind: 'review',
+    name: 'Reviewer',
+    prompt:
+      'Review the completed task diff and result.md independently. Report defects, edge cases, and approval/revisions in result.md.',
+    rules: 'Never review your own changes; focus on correctness, regressions, and contract compliance.',
+    skills: [],
+    mcp_allowlist: ['aionui-team'],
+    models_by_class: { mechanical: 'sonnet', standard: 'sonnet', complex: 'sonnet' },
+    reasoning_effort: 'high',
+  },
+  {
+    kind: 'release',
+    name: 'Release Builder',
+    prompt:
+      'Run release packaging checks via team_run_check, draft release notes in result.md, and wait for user approval before publishing.',
+    rules: 'Never push tags or publish externally without explicit user confirmation.',
+    skills: [],
+    mcp_allowlist: ['aionui-team'],
+    models_by_class: { mechanical: 'sonnet', standard: 'sonnet', complex: 'sonnet' },
+    reasoning_effort: 'medium',
+  },
+];

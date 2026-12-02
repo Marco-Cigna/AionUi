@@ -212,5 +212,114 @@
     "leader": "Leader",
     "auto": "Auto",
     "reset": "Reset"
+  },
+  "efficiency": {
+    "unassigned": "Unassigned",
+    "readOnlySession": "Read-only worker session",
+    "pausedToast": "Team paused — no new tasks will dispatch.",
+    "resumedToast": "Team resumed ({{count}} task(s) dispatched).",
+    "resetLeadTitle": "Rotate Lead session (state.md handoff)?",
+    "resetLeadDesc": "Saves current board & recent context into state.md, archives the previous state, and starts a clean Lead context without affecting running workers.",
+    "resetLeadOk": "Lead rotated cleanly via state.md.",
+    "resetLeadTooltip": "Reset Lead via state.md",
+    "resetLead": "Reset Lead",
+    "handoffSlashOk": "Session rotated · handoff saved to {{path}}",
+    "workerSlept": "{{name}} put to sleep (will auto-wake on next task).",
+    "sleepWorker": "Sleep idle worker",
+    "pausedBadge": "Paused",
+    "leadOnlyBadge": "Lead-only chat",
+    "tasksDone": "tasks done",
+    "settingsBtn": "Settings",
+    "locksLabel": "Shared locks:",
+    "pauseTeam": "Pause team",
+    "resumeTeam": "Resume team",
+    "pauseHint": "No new tasks will start until resumed.",
+    "runningHint": "Auto-dispatch active · max {{maxWorkers}} worker(s)",
+    "leadLabel": "Lead",
+    "leadChatHint": "Type /handoff, /pause, /resume, /status, or /lead <provider>",
+    "statusTitle": "Team Status (0 tokens)",
+    "limitBanner": "{{provider}} usage limit at {{percent}}%.",
+    "switchLeadTo": "Switch Lead to {{backend}}",
+    "notNow": "Not now",
+    "mixedRulesHint": "Mixed-provider team: keep shared project rules in AGENTS.md so Claude, Codex, and Gemini follow the same instructions.",
+    "kpi": {
+      "tokensToday": "tokens used",
+      "perTask": "per finished task",
+      "leadWakes": "Lead wake-ups",
+      "agentsRunning": "agents running"
+    },
+    "col": {
+      "blocked": "Blocked",
+      "ready": "Ready",
+      "running": "Running",
+      "review": "Review",
+      "done": "Done"
+    },
+    "subview": {
+      "board": "Board",
+      "graph": "Graph",
+      "activity": "Activity"
+    },
+    "drawer": {
+      "askLead": "Ask Lead about this",
+      "askRevise": "Ask Lead to revise",
+      "description": "Description",
+      "contract": "Task Contract",
+      "objective": "Objective",
+      "ownedPaths": "Owned paths",
+      "doNotTouch": "Do not touch",
+      "acceptance": "Acceptance",
+      "checks": "Checks",
+      "dependencies": "Dependencies",
+      "blockedBy": "Blocked by:",
+      "blocks": "Blocks:",
+      "resultMd": "Result (result.md)",
+      "noResultYet": "No result.md written yet."
+    },
+    "presets": {
+      "label": "Presets:",
+      "soloReviewer": {
+        "name": "Lead + Reviewer",
+        "desc": "Lightweight 2-agent team: one Lead/builder plus an independent reviewer."
+      },
+      "standardDev": {
+        "name": "Lead + 2 Workers + Reviewer",
+        "desc": "Balanced default for feature work: parallel implementation with independent review."
+      },
+      "fullSquad": {
+        "name": "Lead + 4 Workers + Reviewer + Researcher",
+        "desc": "High-throughput squad for larger multi-module projects and parallel testing."
+      }
+    },
+    "settings": {
+      "title": "Team Efficiency & Orchestration Settings",
+      "saved": "Team settings saved",
+      "tabEfficiency": "Efficiency & Pool",
+      "tabTemplates": "Role Templates",
+      "idleNotify": "Idle notification policy",
+      "idleNotifyHint": "Passive avoids waking Lead with empty idle chimes.",
+      "leadOnlyChat": "Lead-only chat mode",
+      "leadOnlyChatHint": "Make worker sessions read-only so all steering goes through the Lead.",
+      "autoDispatch": "DAG auto-dispatch",
+      "autoDispatchHint": "Automatically assign unblocked ready tasks to free workers without waking Lead.",
+      "taskScopedSessions": "Task-scoped worker sessions",
+      "taskScopedSessionsHint": "Start a clean backend context when a worker switches to a different task.",
+      "wakeDiffs": "Wake task-board diffs & settled wake",
+      "wakeDiffsHint": "Send only board changes after initial wake and coalesce settled-team notifications.",
+      "maxWorkers": "Max concurrent workers (suggested: {{suggested}})",
+      "idleSleepSecs": "Worker idle sleep (seconds, 0=off)",
+      "contextBudgetPct": "Auto-handoff budget (% window)",
+      "contextBudgetMax": "Hard context ceiling (tokens)",
+      "batchWindowMs": "Background coalesce window (ms)",
+      "autoPauseLimit": "Auto-pause at plan limit % (optional)",
+      "fallbackLeadBackend": "Fallback Lead provider",
+      "fallbackLeadModel": "Fallback Lead model",
+      "resetTemplates": "Load defaults",
+      "templateName": "Role display name",
+      "reasoningEffort": "Reasoning effort (max clamped to high)",
+      "templatePrompt": "Role prompt",
+      "templateRules": "Role rules",
+      "mcpAllowlist": "Allowed MCP servers (comma-separated)"
+    }
   }
 }
