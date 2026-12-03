@@ -286,7 +286,8 @@ const TeamCreateModal: React.FC<Props> = ({ visible, onClose, onCreated }) => {
                 checked={selectedPreset?.id === preset.id}
                 size='small'
                 className='cursor-pointer'
-                onClick={() => applyPreset(preset)}
+                // Arco's checkable Tag overrides onClick with its own handler; only onCheck fires.
+                onCheck={() => applyPreset(preset)}
               >
                 {t(preset.nameKey, { defaultValue: preset.defaultName })}
               </Tag>

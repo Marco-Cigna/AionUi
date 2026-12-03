@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import type { TeamTaskKind, TTeamRoleTemplate } from '@/common/types/team/teamTypes';
+import type { TeamTaskKind, TTeamEfficiencySettings, TTeamRoleTemplate } from '@/common/types/team/teamTypes';
 
 export type TeamPresetId = 'solo-reviewer' | 'standard-dev' | 'full-squad';
 
@@ -153,3 +153,38 @@ export const DEFAULT_ROLE_TEMPLATES: TTeamRoleTemplate[] = [
     reasoning_effort: 'medium',
   },
 ];
+
+export const DEFAULT_EFFICIENCY_SETTINGS: TTeamEfficiencySettings = {
+  idle_notify: 'passive',
+  team_settled_wake: true,
+  background_batch_window_ms: 4000,
+  wake_diff_enabled: true,
+  delivery_retry_backoff_ms: 1500,
+  task_scoped_sessions: true,
+  context_budget_percent: 60,
+  context_budget_max_tokens: 120000,
+  auto_rotate_on_budget: true,
+  auto_dispatch: true,
+  max_workers: 2,
+  worker_idle_timeout_secs: 600,
+  lead_only_chat: false,
+  paused: false,
+  auto_pause_at_limit_percent: null,
+  fallback_lead_backend: null,
+  fallback_lead_model: null,
+  role_templates: [],
+};
+
+/**
+ * The backend may omit optional fields (older AionCore builds drop an empty
+ * `role_templates`). Fill them from defaults so consumers can rely on the type.
+ */
+export function normalizeEfficiencySettings(
+  raw: Partial<TTeamEfficiencySettings> | null | undefined
+): TTeamEfficiencySettings {
+  const merged: TTeamEfficiencySettings = { ...DEFAULT_EFFICIENCY_SETTINGS, ...raw };
+  return {
+    ...merged,
+    role_templates: Array.isArray(merged.role_templates) ? merged.role_templates : [],
+  };
+}

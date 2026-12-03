@@ -16,27 +16,7 @@ import type {
   TUpdateTeamEfficiencySettings,
 } from '@/common/types/team/teamTypes';
 import { useUsageLimits } from '@/renderer/components/agent/usage/usageStores';
-
-const DEFAULT_SETTINGS: TTeamEfficiencySettings = {
-  idle_notify: 'passive',
-  team_settled_wake: true,
-  background_batch_window_ms: 4000,
-  wake_diff_enabled: true,
-  delivery_retry_backoff_ms: 1500,
-  task_scoped_sessions: true,
-  context_budget_percent: 60,
-  context_budget_max_tokens: 120000,
-  auto_rotate_on_budget: true,
-  auto_dispatch: true,
-  max_workers: 2,
-  worker_idle_timeout_secs: 600,
-  lead_only_chat: false,
-  paused: false,
-  auto_pause_at_limit_percent: null,
-  fallback_lead_backend: null,
-  fallback_lead_model: null,
-  role_templates: [],
-};
+import { DEFAULT_EFFICIENCY_SETTINGS, normalizeEfficiencySettings } from './teamPresets';
 
 export type PlanLimitWarning = {
   provider: string;
@@ -50,9 +30,9 @@ export function useTeamEfficiency(team_id: string, assistants: TeamAssistant[]) 
   const [dismissedLimitKey, setDismissedLimitKey] = useState<string | null>(null);
   const autoPausedKeyRef = useRef<string | null>(null);
 
-  const { data: settings = DEFAULT_SETTINGS, mutate: mutateSettings } = useSWR<TTeamEfficiencySettings>(
+  const { data: settings = DEFAULT_EFFICIENCY_SETTINGS, mutate: mutateSettings } = useSWR<TTeamEfficiencySettings>(
     team_id ? `team-efficiency-settings/${team_id}` : null,
-    () => ipcBridge.team.getEfficiencySettings.invoke({ team_id }),
+    async () => normalizeEfficiencySettings(await ipcBridge.team.getEfficiencySettings.invoke({ team_id })),
     { refreshInterval: 15_000, revalidateOnFocus: false }
   );
 
@@ -98,7 +78,9 @@ export function useTeamEfficiency(team_id: string, assistants: TeamAssistant[]) 
     async (patch: TUpdateTeamEfficiencySettings) => {
       setBusyAction('settings');
       try {
-        const updated = await ipcBridge.team.updateEfficiencySettings.invoke({ team_id, settings: patch });
+        const updated = normalizeEfficiencySettings(
+          await ipcBridge.team.updateEfficiencySettings.invoke({ team_id, settings: patch })
+        );
         await mutateSettings(updated, { revalidate: false });
         return updated;
       } finally {

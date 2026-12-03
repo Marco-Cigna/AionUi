@@ -7,7 +7,9 @@ import {
 } from '@/renderer/pages/team/efficiency/teamSlashCommands';
 import {
   ALL_TASK_KINDS,
+  DEFAULT_EFFICIENCY_SETTINGS,
   DEFAULT_ROLE_TEMPLATES,
+  normalizeEfficiencySettings,
   suggestMaxWorkers,
   TEAM_PRESETS,
 } from '@/renderer/pages/team/efficiency/teamPresets';
@@ -135,5 +137,21 @@ describe('teamPresets', () => {
     expect(suggestMaxWorkers(4)).toBe(2);
     expect(suggestMaxWorkers(8)).toBe(3);
     expect(suggestMaxWorkers(16)).toBe(4);
+  });
+});
+
+describe('normalizeEfficiencySettings', () => {
+  it('fills role_templates when the backend omits it (blank Team Settings regression)', () => {
+    const { role_templates: _omitted, ...withoutTemplates } = DEFAULT_EFFICIENCY_SETTINGS;
+    const normalized = normalizeEfficiencySettings({ ...withoutTemplates, max_workers: 4 });
+    expect(normalized.role_templates).toEqual([]);
+    expect(normalized.max_workers).toBe(4);
+  });
+
+  it('keeps saved role templates and tolerates null or empty payloads', () => {
+    const saved = normalizeEfficiencySettings({ role_templates: DEFAULT_ROLE_TEMPLATES });
+    expect(saved.role_templates).toBe(DEFAULT_ROLE_TEMPLATES);
+    expect(normalizeEfficiencySettings(null)).toEqual(DEFAULT_EFFICIENCY_SETTINGS);
+    expect(normalizeEfficiencySettings({ role_templates: null as never }).role_templates).toEqual([]);
   });
 });
