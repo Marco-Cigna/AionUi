@@ -316,10 +316,12 @@
       "fallbackLeadModel": "Fallback Lead model",
       "resetTemplates": "Load defaults",
       "templateName": "Role display name",
-      "reasoningEffort": "Reasoning effort (max clamped to high)",
+      "reasoningEffort": "Reasoning effort (applied on auto-dispatch)",
       "templatePrompt": "Role prompt",
       "templateRules": "Role rules",
-      "mcpAllowlist": "Allowed MCP servers (comma-separated)"
+      "mcpAllowlist": "Allowed MCP servers (comma-separated)",
+      "templateModelsFor": "Models for workers running on",
+      "templateModelsHint": "Agent-specific models win. An \"All agents\" model is used only if the worker's agent offers it. Leave blank to keep the worker's own model."
     }
   }
 }

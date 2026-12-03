@@ -14,7 +14,21 @@ import type {
   TTeamRoleTemplate,
   TUpdateTeamEfficiencySettings,
 } from '@/common/types/team/teamTypes';
-import { ALL_TASK_KINDS, DEFAULT_ROLE_TEMPLATES, suggestMaxWorkers } from './teamPresets';
+import {
+  ALL_TASK_KINDS,
+  DEFAULT_ROLE_TEMPLATES,
+  suggestMaxWorkers,
+  TEMPLATE_MODEL_PROVIDERS,
+  templateModelKey,
+  type TemplateModelProvider,
+} from './teamPresets';
+
+const MODEL_PLACEHOLDERS: Record<TemplateModelProvider, string> = {
+  '': 'e.g. sonnet',
+  claude: 'e.g. sonnet',
+  codex: 'e.g. gpt-6.2-sol',
+  antigravity: 'e.g. gemini-4-neon-medium',
+};
 
 type Props = {
   visible: boolean;
@@ -27,6 +41,7 @@ const TeamSettingsModal: React.FC<Props> = ({ visible, settings, onClose, onSave
   const { t } = useTranslation();
   const [draft, setDraft] = useState<TTeamEfficiencySettings>(settings);
   const [selectedKind, setSelectedKind] = useState<TeamTaskKind>('implement');
+  const [modelProvider, setModelProvider] = useState<TemplateModelProvider>('claude');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -342,7 +357,7 @@ const TeamSettingsModal: React.FC<Props> = ({ visible, settings, onClose, onSave
               <div>
                 <div className='text-12px text-t-secondary mb-4px'>
                   {t('team.efficiency.settings.reasoningEffort', {
-                    defaultValue: 'Reasoning effort (max clamped to high)',
+                    defaultValue: 'Reasoning effort (applied on auto-dispatch)',
                   })}
                 </div>
                 <Select
@@ -395,20 +410,51 @@ const TeamSettingsModal: React.FC<Props> = ({ visible, settings, onClose, onSave
               />
             </div>
 
+            <div className='flex items-center justify-between gap-8px pt-4px border-t border-solid border-border-2'>
+              <div className='text-12px text-t-secondary'>
+                {t('team.efficiency.settings.templateModelsFor', {
+                  defaultValue: 'Models for workers running on',
+                })}
+              </div>
+              <Select
+                style={{ width: 170 }}
+                value={modelProvider}
+                onChange={(val: TemplateModelProvider) => setModelProvider(val)}
+              >
+                {TEMPLATE_MODEL_PROVIDERS.map((provider) => (
+                  <Select.Option key={provider.value || 'all'} value={provider.value}>
+                    {provider.label}
+                  </Select.Option>
+                ))}
+              </Select>
+            </div>
+            <div className='text-12px text-t-tertiary'>
+              {t('team.efficiency.settings.templateModelsHint', {
+                defaultValue:
+                  'Agent-specific models win. An "All agents" model is used only if the worker\'s agent offers it. Leave blank to keep the worker\'s own model.',
+              })}
+            </div>
+
             <div className='grid grid-cols-3 gap-8px'>
-              {(['mechanical', 'standard', 'complex'] as const).map((cls) => (
-                <div key={cls}>
-                  <div className='text-12px text-t-secondary mb-4px capitalize'>{cls} model</div>
-                  <Input
-                    value={currentTemplate.models_by_class[cls] ?? ''}
-                    onChange={(val) =>
-                      updateCurrentTemplate({
-                        models_by_class: { ...currentTemplate.models_by_class, [cls]: val },
-                      })
-                    }
-                  />
-                </div>
-              ))}
+              {(['mechanical', 'standard', 'complex'] as const).map((cls) => {
+                const key = templateModelKey(modelProvider, cls);
+                return (
+                  <div key={key}>
+                    <div className='text-12px text-t-secondary mb-4px capitalize'>{cls} model</div>
+                    <Input
+                      allowClear
+                      placeholder={MODEL_PLACEHOLDERS[modelProvider]}
+                      value={currentTemplate.models_by_class[key] ?? ''}
+                      onChange={(val) => {
+                        const next = { ...currentTemplate.models_by_class };
+                        if (val.trim()) next[key] = val;
+                        else delete next[key];
+                        updateCurrentTemplate({ models_by_class: next });
+                      }}
+                    />
+                  </div>
+                );
+              })}
             </div>
           </div>
         </Tabs.TabPane>

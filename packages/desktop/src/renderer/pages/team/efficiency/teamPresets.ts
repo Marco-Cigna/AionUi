@@ -85,6 +85,24 @@ export function suggestMaxWorkers(hardwareConcurrency?: number): number {
 
 export const ALL_TASK_KINDS: TeamTaskKind[] = ['implement', 'test', 'fix', 'research', 'review', 'release'];
 
+/** Agents whose template models can be set separately (`<backend>:<class>` keys). */
+export const TEMPLATE_MODEL_PROVIDERS = [
+  { value: '', label: 'All agents' },
+  { value: 'claude', label: 'Claude Code' },
+  { value: 'codex', label: 'Codex' },
+  { value: 'antigravity', label: 'Antigravity' },
+] as const;
+
+export type TemplateModelProvider = (typeof TEMPLATE_MODEL_PROVIDERS)[number]['value'];
+
+/**
+ * Key in `models_by_class` for a task class. Agent-specific keys win at dispatch;
+ * an "All agents" entry is applied only to workers whose agent offers that model.
+ */
+export function templateModelKey(provider: TemplateModelProvider, taskClass: string): string {
+  return provider ? `${provider}:${taskClass}` : taskClass;
+}
+
 export const DEFAULT_ROLE_TEMPLATES: TTeamRoleTemplate[] = [
   {
     kind: 'implement',
@@ -94,7 +112,7 @@ export const DEFAULT_ROLE_TEMPLATES: TTeamRoleTemplate[] = [
     rules: 'Stay within owned_paths; never edit files listed in do_not_touch.',
     skills: [],
     mcp_allowlist: ['aionui-team'],
-    models_by_class: { mechanical: 'haiku', standard: 'sonnet', complex: 'sonnet' },
+    models_by_class: { 'claude:mechanical': 'haiku', 'claude:standard': 'sonnet', 'claude:complex': 'sonnet' },
     reasoning_effort: 'medium',
   },
   {
@@ -105,7 +123,7 @@ export const DEFAULT_ROLE_TEMPLATES: TTeamRoleTemplate[] = [
     rules: 'Do not modify production source files unless explicitly listed in owned_paths.',
     skills: [],
     mcp_allowlist: ['aionui-team'],
-    models_by_class: { mechanical: 'haiku', standard: 'sonnet', complex: 'sonnet' },
+    models_by_class: { 'claude:mechanical': 'haiku', 'claude:standard': 'sonnet', 'claude:complex': 'sonnet' },
     reasoning_effort: 'low',
   },
   {
@@ -116,7 +134,7 @@ export const DEFAULT_ROLE_TEMPLATES: TTeamRoleTemplate[] = [
     rules: 'Keep diffs minimal and add a regression test when feasible.',
     skills: [],
     mcp_allowlist: ['aionui-team'],
-    models_by_class: { mechanical: 'haiku', standard: 'sonnet', complex: 'sonnet' },
+    models_by_class: { 'claude:mechanical': 'haiku', 'claude:standard': 'sonnet', 'claude:complex': 'sonnet' },
     reasoning_effort: 'medium',
   },
   {
@@ -127,7 +145,7 @@ export const DEFAULT_ROLE_TEMPLATES: TTeamRoleTemplate[] = [
     rules: 'Read-only investigation; never modify workspace code.',
     skills: [],
     mcp_allowlist: ['aionui-team'],
-    models_by_class: { mechanical: 'haiku', standard: 'sonnet', complex: 'sonnet' },
+    models_by_class: { 'claude:mechanical': 'haiku', 'claude:standard': 'sonnet', 'claude:complex': 'sonnet' },
     reasoning_effort: 'medium',
   },
   {
@@ -138,7 +156,7 @@ export const DEFAULT_ROLE_TEMPLATES: TTeamRoleTemplate[] = [
     rules: 'Never review your own changes; focus on correctness, regressions, and contract compliance.',
     skills: [],
     mcp_allowlist: ['aionui-team'],
-    models_by_class: { mechanical: 'sonnet', standard: 'sonnet', complex: 'sonnet' },
+    models_by_class: { 'claude:mechanical': 'sonnet', 'claude:standard': 'sonnet', 'claude:complex': 'sonnet' },
     reasoning_effort: 'high',
   },
   {
@@ -149,7 +167,7 @@ export const DEFAULT_ROLE_TEMPLATES: TTeamRoleTemplate[] = [
     rules: 'Never push tags or publish externally without explicit user confirmation.',
     skills: [],
     mcp_allowlist: ['aionui-team'],
-    models_by_class: { mechanical: 'sonnet', standard: 'sonnet', complex: 'sonnet' },
+    models_by_class: { 'claude:mechanical': 'sonnet', 'claude:standard': 'sonnet', 'claude:complex': 'sonnet' },
     reasoning_effort: 'medium',
   },
 ];

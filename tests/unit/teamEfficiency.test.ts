@@ -12,6 +12,7 @@ import {
   normalizeEfficiencySettings,
   suggestMaxWorkers,
   TEAM_PRESETS,
+  templateModelKey,
 } from '@/renderer/pages/team/efficiency/teamPresets';
 
 describe('teamSlashCommands', () => {
@@ -137,6 +138,21 @@ describe('teamPresets', () => {
     expect(suggestMaxWorkers(4)).toBe(2);
     expect(suggestMaxWorkers(8)).toBe(3);
     expect(suggestMaxWorkers(16)).toBe(4);
+  });
+});
+
+describe('role template models', () => {
+  it('builds agent-scoped keys and plain keys for "All agents"', () => {
+    expect(templateModelKey('codex', 'complex')).toBe('codex:complex');
+    expect(templateModelKey('', 'standard')).toBe('standard');
+  });
+
+  it('scopes default template models to Claude so they never route to other agents', () => {
+    for (const tpl of DEFAULT_ROLE_TEMPLATES) {
+      for (const key of Object.keys(tpl.models_by_class)) {
+        expect(key.startsWith('claude:')).toBe(true);
+      }
+    }
   });
 });
 

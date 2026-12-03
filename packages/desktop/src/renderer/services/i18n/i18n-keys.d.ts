@@ -2984,6 +2984,8 @@ export type I18nKey =
   | 'team.efficiency.settings.tabTemplates'
   | 'team.efficiency.settings.taskScopedSessions'
   | 'team.efficiency.settings.taskScopedSessionsHint'
+  | 'team.efficiency.settings.templateModelsFor'
+  | 'team.efficiency.settings.templateModelsHint'
   | 'team.efficiency.settings.templateName'
   | 'team.efficiency.settings.templatePrompt'
   | 'team.efficiency.settings.templateRules'
