@@ -66,7 +66,8 @@ test.describe('Team Create - assistant leader', () => {
       const teamName = `E2E Assistant Team ${Date.now()}`;
       await modal.locator('[data-testid="team-create-name-input"]').fill(teamName);
 
-      const confirmBtn = modal.getByRole('button', { name: /create team|创建团队/i });
+      // Matches the team.create.confirm label ("Confirm Create" / 确认创建 / 確認建立).
+      const confirmBtn = modal.getByRole('button', { name: /confirm create|create team|确认创建|確認建立/i });
       await expect(confirmBtn).toBeEnabled({ timeout: 5_000 });
       await confirmBtn.click();
 

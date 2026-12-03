@@ -15,13 +15,10 @@ test.describe('Team View Modes', () => {
       return;
     }
 
-    // Wait for the leader agent panel header to render
-    const agentHeader = page.locator('.border-b .flex.items-center.justify-between').first();
-    await expect(agentHeader).toBeVisible({ timeout: 15_000 });
-
-    // Locate the FullScreen icon button (icon-park renders .i-icon-full-screen)
+    // Wait for the leader panel: its FullScreen icon button (icon-park renders .i-icon-full-screen)
+    // is the first control we need, so wait on it directly instead of on header layout classes.
     const fullscreenBtn = page.locator('.i-icon-full-screen').first();
-    await expect(fullscreenBtn).toBeVisible({ timeout: 10_000 });
+    await expect(fullscreenBtn).toBeVisible({ timeout: 20_000 });
 
     // Count agent slot containers before fullscreen
     const slotsBeforeCount = await page.locator('[data-role="leader"], [data-role="member"]').count();
@@ -66,13 +63,9 @@ test.describe('Team View Modes', () => {
       }
     }
 
-    // Wait for leader agent panel to load
-    const agentHeader = page.locator('.border-b .flex.items-center.justify-between').first();
-    await expect(agentHeader).toBeVisible({ timeout: 15_000 });
-
-    // Find the model selector button (AcpModelSelector renders with class header-model-btn)
+    // Wait for the leader panel's model selector (AcpModelSelector renders with class header-model-btn)
     const modelBtn = page.locator('.header-model-btn').first();
-    await expect(modelBtn).toBeVisible({ timeout: 15_000 });
+    await expect(modelBtn).toBeVisible({ timeout: 20_000 });
 
     await modelBtn.click();
 

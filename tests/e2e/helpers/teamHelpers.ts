@@ -39,7 +39,9 @@ export async function createTeam(page: Page, name: string, leaderType?: string):
   const modal = page.locator('.arco-modal').last();
   await modal.waitFor({ state: 'visible', timeout: 5_000 });
 
-  const nameInput = modal.getByRole('textbox').first();
+  // Target the name field explicitly: the assistant search box comes first in the
+  // desktop layout, and typing the team name there filters out every assistant.
+  const nameInput = modal.locator('[data-testid="team-create-name-input"]').first();
   await nameInput.fill(name);
 
   const option = await pickLeaderOption(page, leaderType);
