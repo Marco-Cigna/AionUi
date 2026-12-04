@@ -315,6 +315,8 @@ export type TTeamRoleTemplate = {
   mcp_allowlist: string[];
   models_by_class: Record<string, string>;
   reasoning_effort?: 'low' | 'medium' | 'high' | string;
+  /** Worker backends auto-dispatch prefers, best first, keyed by task class (`standard` = fallback). */
+  agents_by_class?: Record<string, string[]>;
 };
 
 export type TTeamEfficiencySettings = {
