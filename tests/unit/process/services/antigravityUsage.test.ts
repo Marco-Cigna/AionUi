@@ -4,17 +4,21 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   createAntigravityUsage,
+  DEFAULT_GUARD_MODEL,
   FAILURE_BACKOFF_MS,
   isAntigravityUsageEnabled,
+  modelIdFromName,
   NOT_A_COMMAND_BACKOFF_MS,
   parseAntigravityQuota,
+  parseUnknownModel,
+  pickLowestTierModel,
   PROBE_INTERVAL_MS,
   probeArgs,
 } from '@process/services/usage/antigravityUsage';
@@ -68,6 +72,61 @@ const modelTurnJson = JSON.stringify({
   num_turns: 1,
   usage: { input_tokens: 33590, output_tokens: 1702 },
   finished_reason: 'print_timeout',
+});
+
+// agy 1.6 refusing a model it no longer offers (exit code 1).
+const AVAILABLE = [
+  'Gemini 4 Neon (High)',
+  'Gemini 4 Carbon (Medium)',
+  'Gemini 5 Flash Lite (Medium)',
+  'Gemini 4 Hydrogen (Low)',
+  'Gemini 5 Flash Lite (Low)',
+  'Orchestrator (Neon)',
+  'Claude Sonnet 5.5 (Low)',
+];
+const unknownModelJson = (model: string, available: string[] = AVAILABLE) =>
+  JSON.stringify({
+    conversation_id: '',
+    status: 'ERROR',
+    response: '',
+    error: `invalid model selection (--model "${model}" --effort ""): model ${model} is not recognized as a known model or custom model in settings\nAvailable models:\n${available.map((m) => `  ${m}`).join('\n')}`,
+    num_turns: 0,
+    finished_reason: 'error',
+  });
+
+describe('guard model fallback', () => {
+  it('reads the offered models from the unknown-model error', () => {
+    expect(parseUnknownModel(unknownModelJson('gemini-3.8-flash-low'))).toEqual(AVAILABLE);
+    expect(parseUnknownModel(quotaJson)).toBeUndefined();
+    expect(parseUnknownModel(modelTurnJson)).toBeUndefined();
+  });
+
+  it('picks the lowest Gemini tier at the lowest effort', () => {
+    expect(pickLowestTierModel(AVAILABLE)).toBe('gemini-5-flash-lite-low');
+    // The list agy 1.6 printed on 2026-12-06: Hydrogen is the cheapest tier left.
+    expect(
+      pickLowestTierModel([
+        'Gemini 4 Neon (High)',
+        'Gemini 4 Neon (Low)',
+        'Gemini 4 Carbon (Low)',
+        'Gemini 4 Hydrogen (High)',
+        'Gemini 4 Hydrogen (Medium)',
+        'Gemini 4 Hydrogen (Low)',
+        'Orchestrator (Carbon)',
+        'Claude Opus 5.5 (Low)',
+      ])
+    ).toBe('gemini-4-hydrogen-low');
+    // No Gemini left: the cheapest effort of anything but an orchestrator.
+    expect(pickLowestTierModel(['Orchestrator (Neon)', 'Claude Sonnet 5.5 (Medium)', 'Claude Sonnet 5.5 (Low)'])).toBe(
+      'claude-sonnet-5.5-low'
+    );
+    expect(pickLowestTierModel([])).toBeUndefined();
+  });
+
+  it('turns display names into --model ids', () => {
+    expect(modelIdFromName('Gemini 4 Hydrogen (Low)')).toBe('gemini-4-hydrogen-low');
+    expect(probeArgs('log.txt')).toContain(DEFAULT_GUARD_MODEL);
+  });
 });
 
 describe('parseAntigravityQuota', () => {
@@ -155,6 +214,41 @@ describe('createAntigravityUsage', () => {
     now += FAILURE_BACKOFF_MS - 1;
     await usage.maybeRefresh();
     expect(run).toHaveBeenCalledTimes(2);
+  });
+
+  it('switches to the cheapest offered model when agy drops the guard model, and keeps it', async () => {
+    const unknown = Object.assign(new Error('Command failed: agy'), {
+      code: 1,
+      stdout: unknownModelJson('gemini-4-hydrogen-low'),
+    });
+    const run = vi.fn(async (args: string[], _cwd: string) => {
+      if (args.includes(DEFAULT_GUARD_MODEL)) throw unknown;
+      return quotaJson;
+    });
+    const usage = make(run);
+    await expect(usage.maybeRefresh()).resolves.toBe(true);
+    expect(run.mock.calls.map((c) => c[0][c[0].indexOf('--model') + 1])).toEqual([
+      DEFAULT_GUARD_MODEL,
+      'gemini-5-flash-lite-low',
+    ]);
+    expect((await readFile(path.join(workDir, 'guard-model.txt'), 'utf8')).trim()).toBe('gemini-5-flash-lite-low');
+
+    // A new process starts from the saved model.
+    const again = make(run);
+    await again.maybeRefresh();
+    expect(run.mock.calls[2][0]).toContain('gemini-5-flash-lite-low');
+  });
+
+  it('backs off briefly, not for a day, when even the replacement is refused', async () => {
+    const run = vi.fn(async (_args: string[], _cwd: string) => {
+      throw Object.assign(new Error('Command failed: agy'), { stdout: unknownModelJson('x') });
+    });
+    const usage = make(run);
+    await expect(usage.maybeRefresh()).resolves.toBe(false);
+    expect(run).toHaveBeenCalledTimes(2);
+    now += FAILURE_BACKOFF_MS;
+    await usage.maybeRefresh();
+    expect(run).toHaveBeenCalledTimes(3);
   });
 
   it('can be turned off with AIONUI_ANTIGRAVITY_USAGE', () => {

@@ -29,17 +29,23 @@ export const FAILURE_BACKOFF_MS = 15 * 60_000;
 export const NOT_A_COMMAND_BACKOFF_MS = 24 * 60 * 60_000;
 const PROBE_TIMEOUT_MS = 45_000;
 
-/** If `/quota` ever reaches a model, the cheapest one answers and the turn is capped. */
-const GUARD_MODEL = 'gemini-3.8-flash-low';
+/**
+ * If `/quota` ever reaches a model, the cheapest one answers and the turn is capped.
+ * agy rejects a model it no longer offers (gemini-3.8-flash-low went that way), so
+ * when it does, the probe switches to the lowest-tier model agy lists and keeps it
+ * in `guard-model.txt` for the next runs.
+ */
+export const DEFAULT_GUARD_MODEL = 'gemini-4-hydrogen-low';
+const GUARD_MODEL_FILE = 'guard-model.txt';
 
-export function probeArgs(logFile: string): string[] {
+export function probeArgs(logFile: string, model: string = DEFAULT_GUARD_MODEL): string[] {
   return [
     '-p',
     '/quota',
     '--output-format',
     'json',
     '--model',
-    GUARD_MODEL,
+    model,
     '--print-timeout',
     '30s',
     // Keep these runs out of the user's own agy log.
@@ -68,19 +74,62 @@ export type AntigravityQuotaResult =
   /** The output was a model turn or not the `/quota` command at all. */
   | { kind: 'not_a_command' };
 
-/** Parse `agy -p /quota --output-format json`. */
-export function parseAntigravityQuota(stdout: string, nowMs: number): AntigravityQuotaResult {
-  // agy prints the JSON result as the last line; earlier lines can be log noise.
+/** agy prints the JSON result as the last line; earlier lines can be log noise. */
+function lastJsonLine(stdout: string): unknown {
   const line = stdout
     .split(/\r?\n/)
     .map((l) => l.trim())
     .findLast((l) => l.startsWith('{'));
-  let parsed: unknown;
   try {
-    parsed = line ? JSON.parse(line) : undefined;
+    return line ? JSON.parse(line) : undefined;
   } catch {
-    parsed = undefined;
+    return undefined;
   }
+}
+
+/**
+ * When agy refused `--model` as unknown, the model names it offers instead
+ * (`Gemini 4 Hydrogen (Low)`, ...); otherwise undefined.
+ */
+export function parseUnknownModel(stdout: string): string[] | undefined {
+  const parsed = lastJsonLine(stdout);
+  if (!isObject(parsed) || typeof parsed.error !== 'string') return undefined;
+  if (!/not recognized as a known model/i.test(parsed.error)) return undefined;
+  const listed = parsed.error.split(/available models:/i)[1] ?? '';
+  return listed
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+}
+
+/** `Gemini 4 Hydrogen (Low)` → `gemini-4-hydrogen-low`, the form `--model` takes. */
+export function modelIdFromName(name: string): string {
+  return name.toLowerCase().replace(/[()]/g, ' ').trim().split(/\s+/).join('-');
+}
+
+/** Gemini tiers and efforts, cheapest first. Unknown words rank after the known ones. */
+const TIER_ORDER = ['lite', 'flash', 'hydrogen', 'neon', 'carbon', 'pro', 'ultra'];
+const EFFORT_ORDER = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+
+/** The cheapest model agy lists (a Gemini one when there is any), as a `--model` id. */
+export function pickLowestTierModel(names: string[]): string | undefined {
+  const gemini = names.filter((n) => /^gemini\b/i.test(n));
+  const pool = gemini.length > 0 ? gemini : names.filter((n) => !/^orchestrator\b/i.test(n));
+  const rank = (name: string): [number, number] => {
+    const words = name.toLowerCase().split(/[^a-z0-9.]+/);
+    const tiers = words.map((w) => TIER_ORDER.indexOf(w)).filter((i) => i >= 0);
+    const effort = EFFORT_ORDER.indexOf(/\(([^)]+)\)/.exec(name)?.[1].trim().toLowerCase() ?? '');
+    return [tiers.length > 0 ? Math.min(...tiers) : TIER_ORDER.length, effort >= 0 ? effort : EFFORT_ORDER.length];
+  };
+  const best = pool
+    .map((name, index) => ({ name, index, rank: rank(name) }))
+    .toSorted((a, b) => a.rank[0] - b.rank[0] || a.rank[1] - b.rank[1] || a.index - b.index)[0];
+  return best ? modelIdFromName(best.name) : undefined;
+}
+
+/** Parse `agy -p /quota --output-format json`. */
+export function parseAntigravityQuota(stdout: string, nowMs: number): AntigravityQuotaResult {
+  const parsed = lastJsonLine(stdout);
   if (!isObject(parsed) || !isObject(parsed.command) || asNumber(parsed.num_turns) !== 0) {
     return { kind: 'not_a_command' };
   }
@@ -136,20 +185,56 @@ export function createAntigravityUsage(deps: AntigravityUsageDeps): AntigravityU
   let lastAttemptMs = -Infinity;
   let retryAtMs = 0;
   let inFlight: Promise<boolean> | null = null;
+  let guardModel: string | undefined;
+
+  const modelFile = path.join(deps.workDir, GUARD_MODEL_FILE);
+  const readGuardModel = async (): Promise<string> => {
+    if (guardModel) return guardModel;
+    const saved = (await fs.readFile(modelFile, 'utf8').catch(() => '')).trim();
+    guardModel = /^[a-z0-9][a-z0-9.-]*$/.test(saved) ? saved : DEFAULT_GUARD_MODEL;
+    return guardModel;
+  };
+
+  /** Run the probe; a failed run that still printed output (agy exits 1 on errors) returns it with the error. */
+  const runProbe = async (logFile: string, model: string): Promise<{ stdout: string; error?: unknown }> => {
+    // One run's log at a time: start each run with a fresh file.
+    await fs.rm(logFile, { force: true });
+    try {
+      return { stdout: await deps.run(probeArgs(logFile, model), deps.workDir) };
+    } catch (error) {
+      const stdout = isObject(error) && typeof error.stdout === 'string' ? error.stdout : '';
+      if (!stdout) throw error;
+      return { stdout, error };
+    }
+  };
 
   const refresh = async (): Promise<boolean> => {
     lastAttemptMs = deps.now();
     const logFile = path.join(deps.workDir, 'agy-quota.log');
     try {
       await fs.mkdir(deps.workDir, { recursive: true });
-      // One run's log at a time: start each run with a fresh file.
-      await fs.rm(logFile, { force: true });
-      const result = parseAntigravityQuota(await deps.run(probeArgs(logFile), deps.workDir), deps.now());
+      const model = await readGuardModel();
+      let run = await runProbe(logFile, model);
+      const offered = parseUnknownModel(run.stdout);
+      if (offered) {
+        // agy dropped the guard model: switch to the cheapest one it offers now.
+        const replacement = pickLowestTierModel(offered);
+        if (!replacement || replacement === model) {
+          retryAtMs = deps.now() + FAILURE_BACKOFF_MS;
+          return false;
+        }
+        guardModel = replacement;
+        await fs.writeFile(modelFile, `${replacement}\n`, 'utf8');
+        run = await runProbe(logFile, replacement);
+      }
+      const result = parseAntigravityQuota(run.stdout, deps.now());
       if (result.kind === 'ok') {
         snapshot = result.snapshot;
         return true;
       }
-      retryAtMs = deps.now() + (result.kind === 'not_a_command' ? NOT_A_COMMAND_BACKOFF_MS : FAILURE_BACKOFF_MS);
+      // A run that failed outright is retried soon; a model turn waits a day.
+      const notACommand = result.kind === 'not_a_command' && run.error === undefined;
+      retryAtMs = deps.now() + (notACommand ? NOT_A_COMMAND_BACKOFF_MS : FAILURE_BACKOFF_MS);
       return false;
     } catch {
       retryAtMs = deps.now() + FAILURE_BACKOFF_MS;
@@ -173,14 +258,14 @@ export function createAntigravityUsage(deps: AntigravityUsageDeps): AntigravityU
   };
 }
 
-/** Run `agy` from PATH (`agy.exe` on Windows). */
+/** Run `agy` from PATH (`agy.exe` on Windows). A failed run rejects with its stdout attached. */
 export function runAgy(args: string[], cwd: string): Promise<string> {
   return new Promise((resolve, reject) => {
     execFile(
       'agy',
       args,
       { cwd, timeout: PROBE_TIMEOUT_MS, windowsHide: true, maxBuffer: 4 * 1024 * 1024 },
-      (error, stdout) => (error ? reject(error) : resolve(stdout))
+      (error, stdout) => (error ? reject(Object.assign(error, { stdout })) : resolve(stdout))
     );
   });
 }
