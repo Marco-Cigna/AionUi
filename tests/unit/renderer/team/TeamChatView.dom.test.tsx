@@ -1,4 +1,5 @@
 import React from 'react';
+import { Message } from '@arco-design/web-react';
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -47,6 +48,49 @@ describe('TeamChatView', () => {
     aionrsChatMock.mockClear();
     switchTabMock.mockClear();
     teamTabsState.activeSlotId = 'slot-a';
+  });
+
+  it('reports a failed Lead restart when the provider switch returns successfully', async () => {
+    usePresetAssistantInfoMock.mockReturnValue({ info: null });
+    const switchProvider = vi.spyOn(ipcBridge.team.switchLeadProvider, 'invoke').mockResolvedValue({
+      team_id: 'team-1',
+      lead_slot_id: 'lead',
+      previous_backend: 'claude',
+      backend: 'codex',
+      model: 'default',
+      state_path: 'state.md',
+      divider_message: 'Lead switched to codex',
+      runtime_status: 'failed',
+    });
+    const success = vi.spyOn(Message, 'success');
+    const error = vi.spyOn(Message, 'error').mockImplementation(() => () => {});
+    try {
+      render(
+        <TeamChatView
+          team_id='team-1'
+          slot_id='lead'
+          isLeader
+          conversation={{
+            id: 'conv-lead',
+            type: 'acp',
+            name: 'Lead',
+            created_at: 1,
+            updated_at: 1,
+            extra: { backend: 'claude' },
+          }}
+        />
+      );
+      await screen.findByTestId('mock-acp-chat');
+      const props = acpChatMock.mock.calls[0]?.[0] as { teamSendMessage: (msg: { input: string }) => Promise<void> };
+      await props.teamSendMessage({ input: '/lead codex' });
+      expect(switchProvider).toHaveBeenCalledWith(expect.objectContaining({ backend: 'codex' }));
+      expect(error).toHaveBeenCalledWith('team.work.runtimeFailed');
+      expect(success).not.toHaveBeenCalled();
+    } finally {
+      switchProvider.mockRestore();
+      error.mockRestore();
+      success.mockRestore();
+    }
   });
 
   it('prefers preset assistant backend over legacy conversation extra backend', async () => {

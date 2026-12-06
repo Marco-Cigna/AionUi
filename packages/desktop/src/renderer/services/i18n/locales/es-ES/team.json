@@ -201,6 +201,7 @@
     "heldBy": "En uso por {{owner}}",
     "unknownDispatch": "Dispatch settings unavailable",
     "memberState": {
+      "blocked": "Bloqueado",
       "quota": "Límite del modelo",
       "pending": "Pending",
       "starting": "Starting",

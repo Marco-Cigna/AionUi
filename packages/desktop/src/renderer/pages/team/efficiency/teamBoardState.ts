@@ -14,6 +14,7 @@ export type TeamMemberDisplayStatus =
   | 'queued'
   | 'paused'
   | 'approval'
+  | 'blocked'
   | 'stopped'
   | 'unknown';
 
@@ -36,7 +37,23 @@ export function getTeamMemberStatus(
   if (work?.state === 'queued') return 'queued';
   if (work?.state === 'idle') return lastStatus === 'failed' ? 'failed' : 'idle';
   if (work?.blocked_reason === 'removing') return 'unknown';
+  if (work?.state === 'blocked') return 'blocked';
   return 'unknown';
+}
+
+export function memberStatusColor(status: TeamMemberDisplayStatus): 'green' | 'red' | 'gray' {
+  switch (status) {
+    case 'active':
+      return 'green';
+    case 'blocked':
+    case 'failed':
+    case 'quota':
+    case 'approval':
+    case 'paused':
+      return 'red';
+    default:
+      return 'gray';
+  }
 }
 
 export function countRunningWorkers(
@@ -70,6 +87,7 @@ export function getTaskDisplay(
     : task.blocked_by.some((id) => !completedIds.has(id));
   if (blocked) return { bucket: 'blocked' };
   if (task.status === 'in_progress') {
+    if (memberStatus === 'blocked') return { bucket: 'blocked' };
     if (memberStatus === 'quota') return { bucket: 'waiting', state: 'quota' };
     if (work?.active_task_id === task.id) {
       if (memberStatus === 'approval') return { bucket: 'waiting', state: 'approval' };

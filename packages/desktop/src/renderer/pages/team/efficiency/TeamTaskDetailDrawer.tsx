@@ -50,7 +50,15 @@ const TeamTaskDetailDrawer: React.FC<Props> = ({
 
   return (
     <Drawer
-      width={480}
+      width='min(480px, 100%)'
+      headerStyle={{
+        height: 'auto',
+        minHeight: 48,
+        maxHeight: '30%',
+        alignItems: 'flex-start',
+        overflowY: 'auto',
+        paddingBlock: 12,
+      }}
       visible={Boolean(taskId)}
       onCancel={onClose}
       footer={
@@ -59,7 +67,7 @@ const TeamTaskDetailDrawer: React.FC<Props> = ({
             <Button
               type='primary'
               size='small'
-              icon={<Comment theme='outline' size='14' fill='currentColor' />}
+              icon={<Comment theme='outline' size='14' fill='currentColor' style={{ marginInlineEnd: 4 }} />}
               onClick={() => {
                 onAskLead(`About task ${task.id} ("${task.subject}"): `);
                 onClose();
@@ -98,11 +106,13 @@ const TeamTaskDetailDrawer: React.FC<Props> = ({
           </div>
         ) : null
       }
-      title={
-        task ? (
-          <div className='flex flex-col gap-4px pr-24px'>
+      title={task && <div className='min-w-0 pe-24px font-600 text-15px text-t-primary'>{task.subject}</div>}
+      style={{ overflowWrap: 'anywhere' }}
+    >
+      {task ? (
+        <div className='flex flex-col gap-16px text-13px'>
+          <div className='flex flex-col gap-4px'>
             <div className='flex items-center gap-6px flex-wrap'>
-              <span className='font-600 text-15px text-t-primary'>{task.subject}</span>
               <Tag size='small' color='arcoblue'>
                 {executionState ? t(`team.efficiency.taskState.${executionState}`) : task.status}
               </Tag>
@@ -122,11 +132,6 @@ const TeamTaskDetailDrawer: React.FC<Props> = ({
               #{task.id} · {ownerName}
             </Typography.Text>
           </div>
-        ) : null
-      }
-    >
-      {task ? (
-        <div className='flex flex-col gap-16px text-13px'>
           {task.description ? (
             <div>
               <div className='text-11px uppercase tracking-wider text-t-tertiary mb-6px font-600'>
@@ -238,6 +243,8 @@ const TeamTaskDetailDrawer: React.FC<Props> = ({
               <Button
                 type='text'
                 size='mini'
+                aria-label={t('common.refresh')}
+                title={t('common.refresh')}
                 icon={<Refresh theme='outline' size='13' fill='currentColor' />}
                 onClick={() => void mutate()}
               />

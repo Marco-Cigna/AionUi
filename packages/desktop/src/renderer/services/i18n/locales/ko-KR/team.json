@@ -201,6 +201,7 @@
     "heldBy": "{{owner}} 사용 중",
     "unknownDispatch": "Dispatch settings unavailable",
     "memberState": {
+      "blocked": "차단됨",
       "quota": "모델 사용 한도",
       "pending": "Pending",
       "starting": "Starting",

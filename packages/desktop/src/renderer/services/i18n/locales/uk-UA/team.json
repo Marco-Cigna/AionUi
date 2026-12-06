@@ -203,6 +203,7 @@
     "heldBy": "Ресурс займає {{owner}}",
     "unknownDispatch": "Dispatch settings unavailable",
     "memberState": {
+      "blocked": "Заблоковано",
       "quota": "Ліміт моделі",
       "pending": "Pending",
       "starting": "Starting",

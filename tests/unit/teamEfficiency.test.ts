@@ -5,6 +5,7 @@ import type { ITeamSlotWork, ITeamTaskItem } from '@/common/types/team/teamTypes
 import {
   getTaskDisplay,
   getTeamMemberStatus,
+  memberStatusColor,
   mergeBoardTask,
   shortTaskId,
 } from '@/renderer/pages/team/efficiency/teamBoardState';
@@ -221,6 +222,26 @@ describe('team board execution states', () => {
 
   it('uses an executing turn ahead of stale roster status', () => {
     expect(getTeamMemberStatus(work, 'ready', false, false, 'idle')).toBe('active');
+  });
+
+  it('distinguishes blocked workers from an unknown snapshot', () => {
+    const blocked = { ...work, state: 'blocked' as const };
+    expect(getTeamMemberStatus(blocked, 'ready', false, false)).toBe('blocked');
+    expect(getTaskDisplay(task, new Set(), blocked, 'blocked').bucket).toBe('blocked');
+    expect(getTeamMemberStatus(undefined, 'ready', false, false)).toBe('unknown');
+  });
+
+  it.each([
+    ['active', 'green'],
+    ['idle', 'gray'],
+    ['unknown', 'gray'],
+    ['blocked', 'red'],
+    ['failed', 'red'],
+    ['quota', 'red'],
+    ['approval', 'red'],
+    ['paused', 'red'],
+  ] as const)('shows %s workers in %s', (status, color) => {
+    expect(memberStatusColor(status)).toBe(color);
   });
 
   it('shows a real approval before counting active execution', () => {

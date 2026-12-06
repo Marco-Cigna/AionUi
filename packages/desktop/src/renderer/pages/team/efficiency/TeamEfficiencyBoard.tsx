@@ -19,6 +19,7 @@ import TeamTaskDetailDrawer from './TeamTaskDetailDrawer';
 import { formatTeamStatusSummary, formatTokenCount } from './teamSlashCommands';
 import {
   countRunningWorkers,
+  memberStatusColor,
   getTaskDisplay,
   shortTaskId,
   type TaskBucket,
@@ -32,7 +33,6 @@ type BoardSubView = 'board' | 'graph' | 'activity';
 type Props = {
   team: TTeam;
   assistants: TeamAssistant[];
-  colorOf: (slotId: string) => string;
   efficiency: ReturnType<typeof useTeamEfficiency>;
   leadAssistant?: TeamAssistant;
   leadConversation?: TChatConversation | null;
@@ -192,10 +192,10 @@ const DagGraphView: React.FC<{
           if (!pt) return null;
           const bucket = taskDisplay.get(task.id)?.bucket ?? 'ready';
           const stroke =
-            bucket === 'done'
-              ? 'rgb(var(--success-6))'
-              : bucket === 'running'
-                ? 'rgb(var(--primary-6))'
+            bucket === 'blocked' || taskDisplay.get(task.id)?.state === 'failed'
+              ? 'rgb(var(--danger-6))'
+              : bucket === 'running' || bucket === 'done'
+                ? 'rgb(var(--success-6))'
                 : bucket === 'review'
                   ? 'rgb(var(--warning-6))'
                   : 'var(--color-border-3)';
@@ -232,7 +232,6 @@ const DagGraphView: React.FC<{
 const TeamEfficiencyBoard: React.FC<Props> = ({
   team,
   assistants,
-  colorOf,
   efficiency,
   leadAssistant,
   leadConversation,
@@ -265,6 +264,20 @@ const TeamEfficiencyBoard: React.FC<Props> = ({
 
   const visibleTasks = useMemo(() => efficiency.tasks.filter((task) => task.status !== 'deleted'), [efficiency.tasks]);
   const taskIds = useMemo(() => visibleTasks.map((task) => task.id), [visibleTasks]);
+  const rosterTasks = useMemo(() => {
+    const byId = new Map<string, ITeamTaskItem>();
+    const byOwner = new Map<string, ITeamTaskItem[]>();
+    for (const task of visibleTasks) {
+      if (task.status === 'completed') continue;
+      byId.set(task.id, task);
+      if (task.owner && task.status === 'in_progress') {
+        const assignments = byOwner.get(task.owner) ?? [];
+        assignments.push(task);
+        byOwner.set(task.owner, assignments);
+      }
+    }
+    return { byId, byOwner };
+  }, [visibleTasks]);
   const completedIds = useMemo(
     () => new Set(visibleTasks.filter((task) => task.status === 'completed').map((task) => task.id)),
     [visibleTasks]
@@ -382,7 +395,11 @@ const TeamEfficiencyBoard: React.FC<Props> = ({
     try {
       const res = await efficiency.switchLeadProvider(backend, model, reason, false);
       await onLeadSwitched();
-      Message.success(res.divider_message);
+      if (res.runtime_status === 'failed') {
+        Message.error(t('team.work.runtimeFailed'));
+      } else {
+        Message.success(res.divider_message);
+      }
     } catch (error) {
       Message.error(error instanceof Error ? error.message : String(error));
     }
@@ -418,6 +435,111 @@ const TeamEfficiencyBoard: React.FC<Props> = ({
     { key: 'done', label: t('team.efficiency.col.done', { defaultValue: 'Done' }) },
   ];
 
+  const workers = assistants.filter((member) => member.role !== 'leader');
+  const visibleWorkers = workers.filter(
+    (worker) => !workerFilter || memberStatuses.get(worker.slot_id) === workerFilter
+  );
+  const renderMember = (assistant: TeamAssistant) => {
+    const isLead = assistant.role === 'leader';
+    const slotUsage = usageBySlot.get(assistant.slot_id);
+    const ctxSize = slotUsage?.latest_context_size ?? 0;
+    const ctxWin = slotUsage?.context_window ?? 200_000;
+    const ctxPct = ctxWin > 0 ? Math.min(100, Math.round((ctxSize / ctxWin) * 100)) : 0;
+    const activeTaskId = teamRunView.slotWorkBySlot[assistant.slot_id]?.active_task_id;
+    const currentTask = activeTaskId ? rosterTasks.byId.get(activeTaskId) : undefined;
+    const assignments = rosterTasks.byOwner.get(assistant.slot_id) ?? [];
+    const tasks = currentTask ? [currentTask, ...assignments.filter((task) => task.id !== activeTaskId)] : assignments;
+    const status = memberStatuses.get(assistant.slot_id) ?? 'unknown';
+    const slot = teamRunView.slotWorkBySlot[assistant.slot_id];
+    const since =
+      status === 'idle' ? slot?.idle_since_ms : status === 'active' ? slot?.active_turn_started_at_ms : null;
+    const isDormant = status === 'dormant';
+    const canSleep = !isLead && status === 'idle' && !activeTaskId && !tasks.length;
+    const modelLabel = [assistant.assistant_backend, assistant.model].filter(Boolean).join(' · ');
+    return (
+      <div
+        key={assistant.slot_id}
+        className={`min-w-0 rounded-8px border border-solid border-border-2 bg-bg-1 p-8px ${isDormant ? 'opacity-80' : ''}`}
+        data-status={status}
+      >
+        <div className='flex items-center justify-between gap-4px'>
+          {isLead ? (
+            <div className='min-w-0'>
+              <div className='text-11px text-t-secondary'>{t('team.create.teamLeader')}</div>
+              <div className='font-600 text-13px text-t-primary break-words'>{assistant.assistant_name}</div>
+            </div>
+          ) : (
+            <Tooltip content={assistant.assistant_name}>
+              <Button type='text' size='mini' className='!px-0 min-w-0' onClick={() => setInspectWorker(assistant)}>
+                <span className='font-600 text-13px text-t-primary truncate'>{assistant.assistant_name}</span>
+              </Button>
+            </Tooltip>
+          )}
+          <div className='flex items-center gap-4px'>
+            <Tag size='small' color={memberStatusColor(status)}>
+              {t(`team.efficiency.memberState.${status}`, { defaultValue: status })}
+            </Tag>
+            {canSleep ? (
+              <Tooltip content={t('team.efficiency.sleepWorker', { defaultValue: 'Sleep idle worker' })}>
+                <Button
+                  type='text'
+                  size='mini'
+                  aria-label={t('team.efficiency.sleepWorker', { defaultValue: 'Sleep idle worker' })}
+                  disabled={Boolean(efficiency.busyAction)}
+                  loading={efficiency.busyAction === `sleep:${assistant.slot_id}`}
+                  icon={<Sleep theme='outline' size='12' fill='currentColor' />}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void handleSleepWorker(assistant);
+                  }}
+                />
+              </Tooltip>
+            ) : null}
+          </div>
+        </div>
+        <div className='mt-2px text-11px text-t-secondary break-words' title={modelLabel}>
+          {modelLabel}
+        </div>
+        {status === 'quota' && slot?.quota_retry_at_ms ? (
+          <div className='text-11px text-t-secondary'>
+            {t('team.efficiency.nextRetry', {
+              time: new Date(slot.quota_retry_at_ms).toLocaleString(),
+            })}
+          </div>
+        ) : since ? (
+          <div className='text-11px text-t-secondary'>
+            {t('team.efficiency.stateMinutes', { minutes: Math.max(0, Math.floor((now - since) / 60_000)) })}
+          </div>
+        ) : null}
+        {tasks.length > 0 && status === 'queued' && !activeTaskId ? (
+          <div className='text-11px text-t-secondary'>{t('team.efficiency.waitingStart')}</div>
+        ) : null}
+        {tasks.map((task) => (
+          <Button
+            key={task.id}
+            type='text'
+            size='mini'
+            className='!block !max-w-full !px-0 !h-auto !whitespace-normal text-start'
+            onClick={() => selectTask(task)}
+          >
+            <span className='break-words text-11px text-t-secondary'>
+              {task.id !== activeTaskId ? t('team.efficiency.taskState.assigned') + ' · ' : ''}
+              {task.subject}
+            </span>
+          </Button>
+        ))}
+        <div className='mt-6px flex items-center gap-6px'>
+          {slotUsage?.context_window ? (
+            <Progress percent={ctxPct} size='mini' showText={false} className='flex-1' />
+          ) : null}
+          <span className='text-10px text-t-tertiary whitespace-nowrap'>
+            {slotUsage?.latest_context_size != null ? `${formatTokenCount(ctxSize)} ctx` : '—'}
+          </span>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div className={styles.layout}>
       <div className='flex min-w-0 min-h-0 flex-col gap-10px overflow-y-auto pr-4px'>
@@ -447,7 +569,7 @@ const TeamEfficiencyBoard: React.FC<Props> = ({
               <Tooltip content={t('team.efficiency.resetLeadTooltip', { defaultValue: 'Reset Lead via state.md' })}>
                 <Button
                   size='mini'
-                  icon={<Refresh theme='outline' size='13' fill='currentColor' />}
+                  icon={<Refresh theme='outline' size='13' fill='currentColor' style={{ marginInlineEnd: 4 }} />}
                   loading={efficiency.busyAction === `handoff:${leadAssistant?.slot_id ?? ''}`}
                   onClick={handleResetLead}
                 >
@@ -456,7 +578,7 @@ const TeamEfficiencyBoard: React.FC<Props> = ({
               </Tooltip>
               <Button
                 size='mini'
-                icon={<SettingTwo theme='outline' size='13' fill='currentColor' />}
+                icon={<SettingTwo theme='outline' size='13' fill='currentColor' style={{ marginInlineEnd: 4 }} />}
                 onClick={onOpenSettings}
               >
                 {t('team.efficiency.settingsBtn', { defaultValue: 'Settings' })}
@@ -465,8 +587,8 @@ const TeamEfficiencyBoard: React.FC<Props> = ({
           </div>
 
           <div className='flex flex-wrap gap-8px mt-8px' aria-live='polite'>
-            {(['approval', 'quota', 'failed', 'active', 'idle'] as const).map((status) => {
-              const count = assistants.filter((a) => memberStatuses.get(a.slot_id) === status).length;
+            {(['approval', 'quota', 'blocked', 'failed', 'active', 'idle'] as const).map((status) => {
+              const count = workers.filter((a) => memberStatuses.get(a.slot_id) === status).length;
               return count || workerFilter === status ? (
                 <Button
                   key={status}
@@ -520,14 +642,14 @@ const TeamEfficiencyBoard: React.FC<Props> = ({
               </div>
               <div>
                 <div className='font-600 text-15px text-t-primary'>
-                  {doneCount > 0 ? formatTokenCount(tokensPerTask) : '—'}
+                  {efficiency.usage && doneCount > 0 ? formatTokenCount(tokensPerTask) : '—'}
                 </div>
                 <div className='text-11px text-t-tertiary'>
                   {t('team.efficiency.kpi.teamAverage', { defaultValue: 'team average per completed task shown' })}
                 </div>
               </div>
               <div>
-                <div className='font-600 text-15px text-t-primary'>{totalLeadWakes}</div>
+                <div className='font-600 text-15px text-t-primary'>{efficiency.usage ? totalLeadWakes : '—'}</div>
                 <div className='text-11px text-t-tertiary'>
                   {t('team.efficiency.kpi.leadWakes', { defaultValue: 'Lead wake-ups' })}
                 </div>
@@ -585,120 +707,16 @@ const TeamEfficiencyBoard: React.FC<Props> = ({
           </details>
         </div>
 
-        {/* Live Slots Bar */}
-        <div className='grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-8px'>
-          {assistants
-            .filter((a) => !workerFilter || memberStatuses.get(a.slot_id) === workerFilter)
-            .map((assistant) => {
-              const isLead = assistant.role === 'leader';
-              const slotUsage = usageBySlot.get(assistant.slot_id);
-              const ctxSize = slotUsage?.latest_context_size ?? 0;
-              const ctxWin = slotUsage?.context_window ?? 200_000;
-              const ctxPct = ctxWin > 0 ? Math.min(100, Math.round((ctxSize / ctxWin) * 100)) : 0;
-              const activeTaskId = teamRunView.slotWorkBySlot[assistant.slot_id]?.active_task_id;
-              const activeTask =
-                visibleTasks.find((task) => task.id === activeTaskId) ??
-                visibleTasks.find((task) => task.status === 'in_progress' && task.owner === assistant.slot_id);
-              const status = memberStatuses.get(assistant.slot_id) ?? 'unknown';
-              const slot = teamRunView.slotWorkBySlot[assistant.slot_id];
-              const since =
-                status === 'idle' ? slot?.idle_since_ms : status === 'active' ? slot?.active_turn_started_at_ms : null;
-              const isDormant = status === 'dormant';
-              const canSleep = !isLead && status === 'idle' && !activeTask;
-              const modelLabel = [assistant.assistant_backend, assistant.model].filter(Boolean).join(' · ');
-              return (
-                <div
-                  key={assistant.slot_id}
-                  className={`min-w-0 rounded-8px border border-solid border-border-2 bg-bg-1 p-8px ${isDormant ? 'opacity-80' : ''}`}
-                  style={{ borderLeftWidth: 4, borderLeftColor: colorOf(assistant.slot_id) }}
-                >
-                  <div className='flex items-center justify-between gap-4px'>
-                    {isLead ? (
-                      <span className='font-600 text-13px text-t-primary'>{assistant.assistant_name}</span>
-                    ) : (
-                      <Tooltip content={assistant.assistant_name}>
-                        <Button
-                          type='text'
-                          size='mini'
-                          className='!px-0 min-w-0'
-                          onClick={() => setInspectWorker(assistant)}
-                        >
-                          <span className='font-600 text-13px text-t-primary truncate'>{assistant.assistant_name}</span>
-                        </Button>
-                      </Tooltip>
-                    )}
-                    <div className='flex items-center gap-4px'>
-                      <Tag
-                        size='small'
-                        color={
-                          status === 'active'
-                            ? 'green'
-                            : status === 'failed'
-                              ? 'red'
-                              : status === 'approval' || status === 'paused'
-                                ? 'orange'
-                                : 'gray'
-                        }
-                      >
-                        {t(`team.efficiency.memberState.${status}`, { defaultValue: status })}
-                      </Tag>
-                      {canSleep ? (
-                        <Tooltip content={t('team.efficiency.sleepWorker', { defaultValue: 'Sleep idle worker' })}>
-                          <Button
-                            type='text'
-                            size='mini'
-                            aria-label={t('team.efficiency.sleepWorker', { defaultValue: 'Sleep idle worker' })}
-                            disabled={Boolean(efficiency.busyAction)}
-                            loading={efficiency.busyAction === `sleep:${assistant.slot_id}`}
-                            icon={<Sleep theme='outline' size='12' fill='currentColor' />}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              void handleSleepWorker(assistant);
-                            }}
-                          />
-                        </Tooltip>
-                      ) : null}
-                    </div>
-                  </div>
-                  <div className='mt-2px text-11px text-t-secondary break-words' title={modelLabel}>
-                    {modelLabel}
-                  </div>
-                  {status === 'quota' && slot?.quota_retry_at_ms ? (
-                    <div className='text-11px text-t-secondary'>
-                      {t('team.efficiency.nextRetry', {
-                        time: new Date(slot.quota_retry_at_ms).toLocaleString(),
-                      })}
-                    </div>
-                  ) : since ? (
-                    <div className='text-11px text-t-secondary'>
-                      {t('team.efficiency.stateMinutes', { minutes: Math.max(0, Math.floor((now - since) / 60_000)) })}
-                    </div>
-                  ) : null}
-                  {activeTask && status === 'queued' && !activeTaskId ? (
-                    <div className='text-11px text-t-secondary'>{t('team.efficiency.waitingStart')}</div>
-                  ) : null}
-                  {activeTask ? (
-                    <Button
-                      type='text'
-                      size='mini'
-                      className='!px-0 !h-auto !whitespace-normal text-start'
-                      onClick={() => selectTask(activeTask)}
-                    >
-                      <span className='break-words text-11px text-t-secondary'>{activeTask.subject}</span>
-                    </Button>
-                  ) : null}
-                  <div className='mt-6px flex items-center gap-6px'>
-                    {slotUsage?.context_window ? (
-                      <Progress percent={ctxPct} size='mini' showText={false} className='flex-1' />
-                    ) : null}
-                    <span className='text-10px text-t-tertiary whitespace-nowrap'>
-                      {slotUsage?.latest_context_size != null ? `${formatTokenCount(ctxSize)} ctx` : '—'}
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
-        </div>
+        <section className={styles.roster} aria-label={t('team.create.step.subAgents')}>
+          {leadAssistant && <div className={styles.leadNode}>{renderMember(leadAssistant)}</div>}
+          {visibleWorkers.length > 0 && (
+            <ul className={styles.workerNodes} aria-label={t('team.create.step.subAgents')}>
+              {visibleWorkers.map((worker) => (
+                <li key={worker.slot_id}>{renderMember(worker)}</li>
+              ))}
+            </ul>
+          )}
+        </section>
 
         {/* Resource Locks Strip */}
         {efficiency.locks.length > 0 ? (
@@ -807,10 +825,6 @@ const TeamEfficiencyBoard: React.FC<Props> = ({
                           type='secondary'
                           onClick={() => selectTask(task)}
                           className='!block !h-auto !whitespace-normal !text-start !rounded-8px !border-border-2 !bg-bg-1 !p-8px'
-                          style={{
-                            borderLeftWidth: 4,
-                            borderLeftColor: task.owner ? colorOf(task.owner) : 'var(--color-border-3)',
-                          }}
                         >
                           <span className='block font-600 text-12px text-t-primary leading-snug break-words'>
                             <span className='text-t-secondary font-400 mr-4px' title={task.id}>

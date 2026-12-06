@@ -201,6 +201,7 @@
     "heldBy": "由 {{owner}} 占用",
     "unknownDispatch": "Dispatch settings unavailable",
     "memberState": {
+      "blocked": "受阻",
       "quota": "模型限额",
       "pending": "Pending",
       "starting": "Starting",

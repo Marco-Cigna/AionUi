@@ -201,6 +201,7 @@
     "heldBy": "Belegt durch {{owner}}",
     "unknownDispatch": "Dispatch settings unavailable",
     "memberState": {
+      "blocked": "Blockiert",
       "quota": "Modelllimit",
       "pending": "Pending",
       "starting": "Starting",

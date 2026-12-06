@@ -212,7 +212,11 @@ const TeamChatView: React.FC<TeamChatViewProps> = ({
               reason: 'slash_lead',
               force_now: false,
             });
-            Message.success(res.divider_message);
+            if (res.runtime_status === 'failed') {
+              Message.error(t('team.work.runtimeFailed'));
+            } else {
+              Message.success(res.divider_message);
+            }
             return;
           }
           case 'status': {

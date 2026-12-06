@@ -341,7 +341,7 @@ const MessageList: React.FC<{ className?: string; emptySlot?: React.ReactNode }>
   const loadPreviousMessagePage = useLoadPreviousMessagePage(conversationContext?.conversation_id);
   const loadAnchorMessageWindow = useLoadAnchorMessageWindow(conversationContext?.conversation_id);
   // While the agent is still streaming, the in-progress turn's last text keeps
-  // moving down, so we defer its copy/timestamp row until the turn finishes to
+  // moving down, so we defer its copy controls until the turn finishes to
   // avoid the row flashing in and the layout reflowing mid-stream.
   const { isProcessing } = useConversationRuntimeView(conversationContext?.conversation_id ?? '');
   const { t } = useTranslation();
@@ -460,7 +460,7 @@ const MessageList: React.FC<{ className?: string; emptySlot?: React.ReactNode }>
   }, [artifacts, list]);
 
   // An AI reply can be split into several messages (thinking / multiple text /
-  // tool blocks). The hover copy + timestamp row should appear once per turn,
+  // tool blocks). The hover copy row should appear once per turn,
   // after the turn's last text — not under every intermediate text block.
   // Collect the id of the last AI text in each turn; a turn runs until the next
   // user (right) message. Tool/file/artifact items don't end a turn and, per the

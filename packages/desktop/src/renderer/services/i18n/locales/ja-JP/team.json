@@ -201,6 +201,7 @@
     "heldBy": "使用中：{{owner}}",
     "unknownDispatch": "Dispatch settings unavailable",
     "memberState": {
+      "blocked": "ブロック中",
       "quota": "モデルの利用上限",
       "pending": "Pending",
       "starting": "Starting",

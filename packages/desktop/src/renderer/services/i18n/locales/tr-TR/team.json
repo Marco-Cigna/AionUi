@@ -201,6 +201,7 @@
     "heldBy": "{{owner}} kullanıyor",
     "unknownDispatch": "Dispatch settings unavailable",
     "memberState": {
+      "blocked": "Engellendi",
       "quota": "Model sınırı",
       "pending": "Pending",
       "starting": "Starting",

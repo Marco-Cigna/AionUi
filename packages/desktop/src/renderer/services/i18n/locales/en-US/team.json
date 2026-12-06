@@ -271,6 +271,7 @@
       "failed": "Last turn failed"
     },
     "memberState": {
+      "blocked": "Blocked",
       "quota": "Model limit",
       "pending": "Pending",
       "starting": "Starting",

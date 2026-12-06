@@ -228,6 +228,23 @@ describe('MessageText attachment paths', () => {
     );
   };
 
+  it('shows the stored send time even on a reply segment without turn actions', () => {
+    const sentAt = new Date(2020, 1, 3, 14, 5);
+    const message: IMessageText = {
+      id: 'timed',
+      msg_id: 'timed',
+      conversation_id: 'conv-1',
+      type: 'text',
+      position: 'left',
+      created_at: sentAt.getTime(),
+      content: { content: 'Earlier reply segment' },
+    };
+    render(<MessageText message={message} showCopyRow={false} />);
+    const time = screen.getByText('02-03 14:05');
+    expect(time).toBeVisible();
+    expect(time).toHaveAttribute('datetime', sentAt.toISOString());
+  });
+
   it('resolves relative attachment paths against the current workspace before previewing', () => {
     const message: IMessageText = {
       id: 'msg-1',

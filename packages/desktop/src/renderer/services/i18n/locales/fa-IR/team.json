@@ -201,6 +201,7 @@
     "heldBy": "در اختیار {{owner}}",
     "unknownDispatch": "Dispatch settings unavailable",
     "memberState": {
+      "blocked": "مسدود",
       "quota": "سقف مصرف مدل",
       "pending": "Pending",
       "starting": "Starting",

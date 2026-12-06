@@ -195,6 +195,10 @@ const MessageText: React.FC<{
       });
   };
 
+  const showActions = !isMobile && showCopyRow;
+  const sentAt = message.created_at == null ? undefined : new Date(message.created_at);
+  const hasTimestamp = sentAt && Number.isFinite(sentAt.getTime());
+
   const copyButton = (
     <Tooltip content={t('common.copy', { defaultValue: 'Copy' })}>
       <div
@@ -350,23 +354,24 @@ const MessageText: React.FC<{
             {t('messages.delivery.pending', { defaultValue: 'Unread' })}
           </div>
         )}
-        {/* Hover-revealed copy + timestamp row. Mobile has no hover affordance,
-            so we drop the row entirely — system-level long-press still copies.
-            For AI replies split across several text messages, only the last text
-            of the turn shows this row (showCopyRow); user messages always do. */}
-        {!isMobile && showCopyRow && (
+        {(hasTimestamp || showActions) && (
           <div
-            className={classNames('h-32px flex items-center mt-4px gap-8px', {
+            className={classNames('flex items-center mt-4px gap-8px', {
+              'h-32px': showActions,
               'flex-row-reverse': isUserMessage,
             })}
           >
-            {copyButton}
-            {forkButton}
-            {message.created_at && (
-              <span className='text-12px text-t-secondary opacity-0 group-hover:opacity-100 transition-opacity select-none'>
-                {formatMessageTime(message.created_at)}
-              </span>
+            {hasTimestamp && (
+              <time
+                dateTime={sentAt.toISOString()}
+                title={sentAt.toLocaleString()}
+                className='text-12px text-t-secondary'
+              >
+                {formatMessageTime(sentAt.getTime())}
+              </time>
             )}
+            {showActions && copyButton}
+            {showActions && forkButton}
           </div>
         )}
       </div>

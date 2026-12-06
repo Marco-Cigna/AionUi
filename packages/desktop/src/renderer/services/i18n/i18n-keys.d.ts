@@ -2957,6 +2957,7 @@ export type I18nKey =
   | 'team.efficiency.locksLabel'
   | 'team.efficiency.memberState.active'
   | 'team.efficiency.memberState.approval'
+  | 'team.efficiency.memberState.blocked'
   | 'team.efficiency.memberState.completed'
   | 'team.efficiency.memberState.dormant'
   | 'team.efficiency.memberState.failed'

@@ -933,7 +933,6 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
                 <TeamEfficiencyBoard
                   team={team}
                   assistants={assistants}
-                  colorOf={colorOf}
                   efficiency={efficiency}
                   leadAssistant={leadAssistant}
                   leadConversation={(dispatchConversation as TChatConversation | null) ?? null}
