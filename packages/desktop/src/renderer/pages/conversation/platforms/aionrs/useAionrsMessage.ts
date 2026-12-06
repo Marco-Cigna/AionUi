@@ -369,6 +369,10 @@ export const useAionrsMessage = (
           // MessageAcpPermission. Re-tag so transformMessage routes it correctly.
           mergeLiveMessage(transformMessage({ ...message, type: 'permission' }));
           break;
+        case 'tips':
+          // Model and other informational notices can arrive between turns.
+          mergeLiveMessage(transformMessage(message));
+          break;
         case 'config_changed':
           onConfigChangedRef.current?.(message.data as Record<string, unknown>);
           break;

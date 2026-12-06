@@ -54,6 +54,25 @@ describe('useAionrsMessage turn clock', () => {
     responseStreamHandlerRef.current = undefined;
   });
 
+  it('renders a model change while idle without starting a turn', async () => {
+    vi.mocked(getConversationOrNull).mockResolvedValue(null);
+    const { result } = renderHook(() => useAionrsMessage('conv-1'));
+    await waitFor(() => expect(result.current.hasHydratedRunningState).toBe(true));
+    act(() => {
+      responseStreamHandlerRef.current?.({
+        type: 'tips',
+        msg_id: 'model-event',
+        conversation_id: 'conv-1',
+        data: { type: 'info', content: 'Model switched to new', code: 'MODEL_CHANGED', params: { model: 'new' } },
+      } as IResponseMessage);
+    });
+    expect(addOrUpdateMessageMock).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'tips', msg_id: 'model-event' })
+    );
+    expect(result.current.running).toBe(false);
+    expect(result.current.turnStartedAtMs).toBeNull();
+  });
+
   it('preserves the turn start timestamp when switching away and back to a running conversation', async () => {
     vi.mocked(getConversationOrNull).mockResolvedValue(null);
 
