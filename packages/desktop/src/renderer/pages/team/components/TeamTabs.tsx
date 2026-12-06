@@ -4,7 +4,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { CloseSmall, Drag, Edit, Plus } from '@icon-park/react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { TeammateStatus } from '@/common/types/team/teamTypes';
+import type { TeamMemberDisplayStatus } from '../efficiency/teamBoardState';
 import { restrictToHorizontalAxis } from '@/renderer/utils/ui/dndModifiers';
 import AgentStatusBadge from './AgentStatusBadge';
 import TeamAgentIdentity from './TeamAgentIdentity';
@@ -20,7 +20,7 @@ type TeamTabViewProps = {
   icon?: string;
   conversation_id?: string;
   isActive: boolean;
-  status: TeammateStatus;
+  status: TeamMemberDisplayStatus;
   isLeader: boolean;
   /** warmup 失败：头像加红环 + 感叹角标提示。 */
   warmupFailed?: boolean;
@@ -225,6 +225,7 @@ type TeamTabsProps = {
   onTabClick?: (slot_id: string) => void;
   /** Pending permission confirmation counts per assistant slot ID */
   pendingCounts?: Map<string, number>;
+  memberStatuses?: ReadonlyMap<string, TeamMemberDisplayStatus>;
   /** 团队 warmup 进行中：禁用改成员（添加/移除/重命名）——PRD 第 7 节要求。 */
   warmingUp?: boolean;
   /** warmup 失败的成员 slot：胶囊头像标红提示，引导用户移除/换模型自救。 */
@@ -235,7 +236,13 @@ type TeamTabsProps = {
  * Tab bar for team mode showing assistant tabs with status badges.
  * Supports scroll overflow with fade indicators.
  */
-const TeamTabs: React.FC<TeamTabsProps> = ({ onTabClick, pendingCounts, warmingUp = false, failedSlotIds }) => {
+const TeamTabs: React.FC<TeamTabsProps> = ({
+  onTabClick,
+  pendingCounts,
+  memberStatuses,
+  warmingUp = false,
+  failedSlotIds,
+}) => {
   const { t } = useTranslation();
   const {
     assistants,
@@ -336,7 +343,7 @@ const TeamTabs: React.FC<TeamTabsProps> = ({ onTabClick, pendingCounts, warmingU
                     icon={assistant.icon}
                     conversation_id={assistant.conversation_id}
                     isActive={assistant.slot_id === activeSlotId}
-                    status={statusInfo?.status ?? assistant.status}
+                    status={memberStatuses?.get(assistant.slot_id) ?? statusInfo?.status ?? assistant.status}
                     isLeader={assistant.role === 'leader'}
                     warmupFailed={failedSlotIds?.has(assistant.slot_id) ?? false}
                     color={colorOf(assistant.slot_id)}

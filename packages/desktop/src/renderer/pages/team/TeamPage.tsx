@@ -29,8 +29,10 @@ import TeamAgentIdentity from './components/TeamAgentIdentity';
 import TeamViewToggle from './components/TeamViewToggle';
 import TeamWarmupOverlay from './components/TeamWarmupOverlay';
 import TeamEfficiencyBoard from './efficiency/TeamEfficiencyBoard';
+import boardStyles from './efficiency/TeamEfficiencyBoard.module.css';
 import TeamSettingsModal from './efficiency/TeamSettingsModal';
 import { useTeamEfficiency } from './efficiency/useTeamEfficiency';
+import { getTeamMemberStatus } from './efficiency/teamBoardState';
 import { getSendBoxDraftHook } from '@renderer/hooks/chat/useSendBoxDraft';
 import { useTeamViewMode } from './hooks/useTeamViewMode';
 import { useTeamWarmup, type TeamWarmupMemberState, type TeamWarmupPhase } from './hooks/useTeamWarmup';
@@ -553,7 +555,7 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
 }) => {
   const { t } = useTranslation();
   useActiveLease({ type: 'team', id: team.id });
-  const { assistants, activeSlotId, switchTab, colorOf, colorOfConversation } = useTeamTabs();
+  const { assistants, activeSlotId, switchTab, colorOf, colorOfConversation, statusMap } = useTeamTabs();
   const [, messageContext] = Message.useMessage({ maxCount: 1 });
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -617,9 +619,13 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
 
   // Fetch leader assistant's conversation for the workspace sider. Its
   // project_id (populated by the shared mapper) is the team's project.
-  const { data: dispatchConversation, mutate: mutateDispatchConversation } = useSWR(
-    leadAssistant?.conversation_id ? ['team-conversation', leadAssistant.conversation_id] : null,
-    () => getConversationOrNull(leadAssistant!.conversation_id)
+  const {
+    data: dispatchConversation,
+    error: leadConversationError,
+    isLoading: leadConversationLoading,
+    mutate: mutateDispatchConversation,
+  } = useSWR(leadAssistant?.conversation_id ? ['team-conversation', leadAssistant.conversation_id] : null, () =>
+    getConversationOrNull(leadAssistant!.conversation_id)
   );
   const leaderConversationIdForProject = leadAssistant?.conversation_id;
   // Prefer the synchronous list-snapshot project id for the leader conversation
@@ -817,16 +823,36 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
     return ids.size > 0 ? ids : undefined;
   }, [warmupPhase, warmupRuntimeStatus]);
 
+  const memberStatuses = useMemo(
+    () =>
+      new Map(
+        assistants.map((assistant) => [
+          assistant.slot_id,
+          teamRun.statusSnapshotStale
+            ? ('unknown' as const)
+            : getTeamMemberStatus(
+                teamRun.state.slotWorkBySlot[assistant.slot_id],
+                warmupRuntimeStatus.get(assistant.slot_id)?.status,
+                (slotPendingCounts.get(assistant.slot_id) ?? 0) > 0,
+                teamRun.state.sessionStopped,
+                statusMap.get(assistant.slot_id)?.status
+              ),
+        ])
+      ),
+    [assistants, teamRun.state, teamRun.statusSnapshotStale, warmupRuntimeStatus, slotPendingCounts, statusMap]
+  );
+
   const tabsSlot = useMemo(
     () => (
       <TeamTabs
         onTabClick={handleTabClick}
         pendingCounts={slotPendingCounts}
+        memberStatuses={memberStatuses}
         warmingUp={isWarmingUp}
         failedSlotIds={warmupFailedSlotIds}
       />
     ),
-    [handleTabClick, slotPendingCounts, isWarmingUp, warmupFailedSlotIds]
+    [handleTabClick, slotPendingCounts, memberStatuses, isWarmingUp, warmupFailedSlotIds]
   );
 
   return (
@@ -903,7 +929,7 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
               onRetry={onRetryWarmup}
             />
             {viewMode === 'board' ? (
-              <div className='flex-1 h-full min-w-0'>
+              <div className={boardStyles.container}>
                 <TeamEfficiencyBoard
                   team={team}
                   assistants={assistants}
@@ -911,6 +937,10 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
                   efficiency={efficiency}
                   leadAssistant={leadAssistant}
                   leadConversation={(dispatchConversation as TChatConversation | null) ?? null}
+                  leadConversationLoading={leadConversationLoading}
+                  onRetryLeadConversation={() => void mutateDispatchConversation()}
+                  leadConversationError={Boolean(leadConversationError)}
+                  memberStatuses={memberStatuses}
                   teamRunView={teamRun.state}
                   onTeamRunAck={teamRun.applyAck}
                   onTeamSlotPaused={teamRun.applyLocalPause}

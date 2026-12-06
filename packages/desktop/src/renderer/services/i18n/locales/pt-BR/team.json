@@ -189,5 +189,78 @@
       "idle_notification": "Aviso de inatividade",
       "shutdown_request": "Pedido de encerramento"
     }
+  },
+  "efficiency": {
+    "unknownDispatch": "Dispatch settings unavailable",
+    "memberState": {
+      "pending": "Pending",
+      "starting": "Starting",
+      "queued": "Queued",
+      "paused": "Paused",
+      "approval": "Awaiting approval",
+      "stopped": "Stopped",
+      "unknown": "Unknown",
+      "idle": "Idle",
+      "active": "Running",
+      "completed": "Completed",
+      "failed": "Failed",
+      "dormant": "Asleep"
+    },
+    "taskState": {
+      "approval": "Awaiting approval",
+      "paused": "Paused",
+      "assigned": "Assigned",
+      "queued": "Queued",
+      "starting": "Starting",
+      "failed": "Last turn failed"
+    },
+    "dependency": {
+      "deleted": "Deleted",
+      "missing": "Missing"
+    },
+    "wakeSource": {
+      "delivery_failure_notification": "Delivery retries exhausted",
+      "mcp_send_message": "Team message",
+      "recovery_drain": "Work recovery",
+      "team_membership_changed": "Membership change",
+      "user_intervention": "User intervention",
+      "user_message": "User message",
+      "user_command": "User command",
+      "lead_intervention": "Lead intervention",
+      "mcp_shutdown_request": "Shutdown request",
+      "spawn_welcome": "Team initialization",
+      "spawn_attach_failure": "Worker startup failed",
+      "idle_notification": "Workers settled",
+      "interrupted_notification": "Worker interrupted",
+      "shutdown_rejected": "Shutdown declined"
+    },
+    "unknownWorkers": "{{count}} unknown",
+    "allWakes": "All reasons",
+    "sleepUnavailable": "Worker was already asleep or unavailable.",
+    "dispatchOff": "Auto-dispatch off",
+    "chatLoadFailed": "Could not load the Lead conversation.",
+    "chatUnavailable": "Lead conversation unavailable.",
+    "status": {
+      "paused": "Dispatch paused",
+      "enabled": "Auto-dispatch on",
+      "disabled": "Auto-dispatch off",
+      "taskCounts": "Tasks: {{done}} done · {{running}} running · {{assigned}} assigned · {{pending}} pending ({{total}} shown)",
+      "workerCounts": "Workers: {{active}} running / {{total}} total",
+      "unknown": "{{count}} unknown",
+      "tokens": "Team tokens including cache reads: {{tokens}} ({{turns}} turns)"
+    },
+    "col": {
+      "waiting": "Waiting"
+    },
+    "kpi": {
+      "workersRunning": "workers running",
+      "teamAverage": "team average per completed task shown",
+      "tokensWithCache": "Team tokens incl. cache reads"
+    },
+    "drawer": {
+      "retryPrompt": "Check task {{id}} and propose a retry or reassignment. Preserve any pending approval.",
+      "askRecovery": "Ask Lead about recovery",
+      "taskUnavailable": "This task is no longer available on the board."
+    }
   }
 }

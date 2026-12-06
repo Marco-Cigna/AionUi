@@ -11,16 +11,27 @@ import { useTranslation } from 'react-i18next';
 import useSWR from 'swr';
 import { ipcBridge } from '@/common';
 import type { ITeamTaskItem, TeamAssistant, TTeamTaskResult } from '@/common/types/team/teamTypes';
+import type { getTaskDisplay } from './teamBoardState';
 
 type Props = {
   team_id: string;
   task: ITeamTaskItem | null;
+  taskId: string | null;
+  executionState?: ReturnType<typeof getTaskDisplay>['state'];
   assistants: TeamAssistant[];
   onClose: () => void;
   onAskLead: (prefill: string) => void;
 };
 
-const TeamTaskDetailDrawer: React.FC<Props> = ({ team_id, task, assistants, onClose, onAskLead }) => {
+const TeamTaskDetailDrawer: React.FC<Props> = ({
+  team_id,
+  task,
+  taskId,
+  executionState,
+  assistants,
+  onClose,
+  onAskLead,
+}) => {
   const { t } = useTranslation();
 
   const {
@@ -40,7 +51,7 @@ const TeamTaskDetailDrawer: React.FC<Props> = ({ team_id, task, assistants, onCl
   return (
     <Drawer
       width={480}
-      visible={Boolean(task)}
+      visible={Boolean(taskId)}
       onCancel={onClose}
       footer={
         task ? (
@@ -50,17 +61,35 @@ const TeamTaskDetailDrawer: React.FC<Props> = ({ team_id, task, assistants, onCl
               size='small'
               icon={<Comment theme='outline' size='14' fill='currentColor' />}
               onClick={() => {
-                onAskLead(`About task ${task.id.slice(0, 8)} ("${task.subject}"): `);
+                onAskLead(`About task ${task.id} ("${task.subject}"): `);
                 onClose();
               }}
             >
               {t('team.efficiency.drawer.askLead', { defaultValue: 'Ask Lead about this' })}
             </Button>
+            {executionState === 'failed' || executionState === 'paused' ? (
+              <Button
+                type='secondary'
+                size='small'
+                onClick={() => {
+                  onAskLead(
+                    t('team.efficiency.drawer.retryPrompt', {
+                      id: task.id,
+                      defaultValue:
+                        'Check task {{id}} and propose a retry or reassignment. Preserve any pending approval.',
+                    })
+                  );
+                  onClose();
+                }}
+              >
+                {t('team.efficiency.drawer.askRecovery', { defaultValue: 'Ask Lead about recovery' })}
+              </Button>
+            ) : null}
             <Button
               type='secondary'
               size='small'
               onClick={() => {
-                onAskLead(`Please revise task ${task.id.slice(0, 8)} ("${task.subject}"): `);
+                onAskLead(`Please revise task ${task.id} ("${task.subject}"): `);
                 onClose();
               }}
             >
@@ -75,7 +104,7 @@ const TeamTaskDetailDrawer: React.FC<Props> = ({ team_id, task, assistants, onCl
             <div className='flex items-center gap-6px flex-wrap'>
               <span className='font-600 text-15px text-t-primary'>{task.subject}</span>
               <Tag size='small' color='arcoblue'>
-                {task.status}
+                {executionState ? t(`team.efficiency.taskState.${executionState}`) : task.status}
               </Tag>
               {task.kind ? <Tag size='small'>{task.kind}</Tag> : null}
               {task.task_class ? (
@@ -89,9 +118,9 @@ const TeamTaskDetailDrawer: React.FC<Props> = ({ team_id, task, assistants, onCl
                 </Tag>
               ) : null}
             </div>
-            <span className='text-12px text-t-secondary'>
-              #{task.id.slice(0, 8)} · {ownerName}
-            </span>
+            <Typography.Text className='text-12px text-t-secondary break-all' copyable={{ text: task.id }}>
+              #{task.id} · {ownerName}
+            </Typography.Text>
           </div>
         ) : null
       }
@@ -176,7 +205,11 @@ const TeamTaskDetailDrawer: React.FC<Props> = ({ team_id, task, assistants, onCl
                     </span>
                     {task.blocked_by.map((dep) => (
                       <Tag key={dep} size='small'>
-                        #{dep.slice(0, 8)}
+                        <span title={dep}>#{dep.slice(-7)}</span>
+                        {task.unresolved_dependencies?.[dep] === 'deleted' ||
+                        task.unresolved_dependencies?.[dep] === 'missing'
+                          ? ` · ${t(`team.efficiency.dependency.${task.unresolved_dependencies[dep]}`)}`
+                          : null}
                       </Tag>
                     ))}
                   </div>
@@ -188,7 +221,7 @@ const TeamTaskDetailDrawer: React.FC<Props> = ({ team_id, task, assistants, onCl
                     </span>
                     {task.blocks.map((dep) => (
                       <Tag key={dep} size='small'>
-                        #{dep.slice(0, 8)}
+                        <span title={dep}>#{dep.slice(-7)}</span>
                       </Tag>
                     ))}
                   </div>
@@ -232,7 +265,13 @@ const TeamTaskDetailDrawer: React.FC<Props> = ({ team_id, task, assistants, onCl
             )}
           </div>
         </div>
-      ) : null}
+      ) : (
+        <Empty
+          description={t('team.efficiency.drawer.taskUnavailable', {
+            defaultValue: 'This task is no longer available on the board.',
+          })}
+        />
+      )}
     </Drawer>
   );
 };

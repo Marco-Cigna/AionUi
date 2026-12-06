@@ -1,3 +1,5 @@
+import { useSWRConfig } from 'swr';
+import { getTeamMemberStatus } from '../efficiency/teamBoardState';
 import { ipcBridge } from '@/common';
 import type { ChatFileRef } from '@/common/types/chatFile';
 import type { IConversationMcpStatus, IProvider, TChatConversation, TProviderWithModel } from '@/common/config/storage';
@@ -142,7 +144,8 @@ const TeamChatView: React.FC<TeamChatViewProps> = ({
   onTeamSlotPaused,
 }) => {
   const { t } = useTranslation();
-  const { activeSlotId, switchTab, assistants: teamAssistants = [] } = useTeamTabs();
+  const { mutate } = useSWRConfig();
+  const { activeSlotId, switchTab, assistants: teamAssistants = [], statusMap } = useTeamTabs();
   const { info: presetAssistantInfo } = usePresetAssistantInfo(conversation);
   const capabilitySnapshot = conversation.extra as TeamConversationCapabilitySnapshot | undefined;
   // Single source of truth for the team greeting. Each *Chat simply forwards
@@ -166,6 +169,7 @@ const TeamChatView: React.FC<TeamChatViewProps> = ({
         switch (parsed.type) {
           case 'pause': {
             await ipcBridge.team.pauseTeam.invoke({ team_id });
+            void mutate(`team-efficiency-settings/${team_id}`);
             Message.success(
               t('team.efficiency.pausedToast', { defaultValue: 'Team paused — no new tasks will dispatch.' })
             );
@@ -173,6 +177,8 @@ const TeamChatView: React.FC<TeamChatViewProps> = ({
           }
           case 'resume': {
             const res = await ipcBridge.team.resumeTeam.invoke({ team_id });
+            void mutate(`team-efficiency-settings/${team_id}`);
+            void mutate(`team-board-tasks/${team_id}`);
             Message.success(
               t('team.efficiency.resumedToast', {
                 defaultValue: `Team resumed (${res.dispatched_tasks} task(s) dispatched).`,
@@ -210,17 +216,44 @@ const TeamChatView: React.FC<TeamChatViewProps> = ({
             return;
           }
           case 'status': {
-            const [tasks, usage, settings] = await Promise.all([
+            const [tasks, usage, settings, runState, currentTeam] = await Promise.all([
               ipcBridge.team.listTasks.invoke({ team_id, limit: 500 }),
               ipcBridge.team.getUsage.invoke({ team_id, limit: 100 }),
               ipcBridge.team.getEfficiencySettings.invoke({ team_id }),
+              ipcBridge.team.getRunState.invoke({ team_id }),
+              ipcBridge.team.get.invoke({ id: team_id }),
             ]);
+            const workBySlot = new Map(runState.slot_work?.map((work) => [work.slot_id, work]));
+            const statuses = new Map(
+              teamAssistants.map((assistant) => [
+                assistant.slot_id,
+                getTeamMemberStatus(
+                  workBySlot.get(assistant.slot_id),
+                  undefined,
+                  Boolean(
+                    currentTeam.assistants.find((member) => member.slot_id === assistant.slot_id)?.pending_confirmations
+                  ),
+                  runState.session_generation === null,
+                  statusMap.get(assistant.slot_id)?.status
+                ),
+              ])
+            );
+            const runningTasks = tasks.filter(
+              (task) =>
+                task.status === 'in_progress' &&
+                task.owner &&
+                statuses.get(task.owner) === 'active' &&
+                workBySlot.get(task.owner)?.active_task_id === task.id
+            ).length;
             Modal.info({
               title: t('team.efficiency.statusTitle', { defaultValue: 'Team Status (0 tokens)' }),
               content: (
                 <pre className='m-0 whitespace-pre-wrap text-12px font-mono'>
                   {formatTeamStatusSummary({
+                    t,
                     assistants: teamAssistants,
+                    statuses,
+                    runningTasks,
                     tasks,
                     usage,
                     settings,
@@ -235,7 +268,7 @@ const TeamChatView: React.FC<TeamChatViewProps> = ({
         Message.error(error instanceof Error ? error.message : String(error));
       }
     },
-    [slot_id, t, teamAssistants, team_id]
+    [slot_id, t, teamAssistants, team_id, statusMap, mutate]
   );
 
   const teamSendMessage = useCallback<TeamSendOverride>(

@@ -1,4 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { createInstance } from 'i18next';
+import teamStrings from '@/renderer/services/i18n/locales/en-US/team.json';
+import type { ITeamSlotWork, ITeamTaskItem } from '@/common/types/team/teamTypes';
+import { getTaskDisplay, getTeamMemberStatus, shortTaskId } from '@/renderer/pages/team/efficiency/teamBoardState';
 import {
   formatTeamStatusSummary,
   formatTokenCount,
@@ -49,13 +53,22 @@ describe('teamSlashCommands', () => {
     expect(parseLeadTeamSlashCommand('Build the feature')).toBeNull();
   });
 
-  it('formats token counts and zero-token status summaries cleanly', () => {
+  it('formats token counts and zero-token status summaries cleanly', async () => {
+    const i18n = createInstance();
+    await i18n.init({ lng: 'en-US', resources: { 'en-US': { translation: { team: teamStrings } } } });
     expect(formatTokenCount(0)).toBe('0');
     expect(formatTokenCount(850)).toBe('850');
     expect(formatTokenCount(24_500)).toBe('25k');
     expect(formatTokenCount(1_450_000)).toBe('1.45M');
 
+    expect(formatTokenCount(3_622_320_000)).toBe('3.62B');
+
     const text = formatTeamStatusSummary({
+      t: i18n.t,
+      statuses: new Map([
+        ['lead', 'active'],
+        ['w1', 'idle'],
+      ]),
       assistants: [
         {
           slot_id: 'lead',
@@ -116,9 +129,9 @@ describe('teamSlashCommands', () => {
       },
     });
 
-    expect(text).toContain('Status: Running');
-    expect(text).toContain('1 done · 1 running · 0 pending (2 total)');
-    expect(text).toContain('1 active / 2 total');
+    expect(text).toContain('Auto-dispatch off');
+    expect(text).toContain('1 done · 0 running · 1 assigned · 0 pending (2 shown)');
+    expect(text).toContain('Workers: 0 running / 1 total');
     expect(text).toContain('60k (6 turns)');
   });
 });
@@ -169,5 +182,55 @@ describe('normalizeEfficiencySettings', () => {
     expect(saved.role_templates).toBe(DEFAULT_ROLE_TEMPLATES);
     expect(normalizeEfficiencySettings(null)).toEqual(DEFAULT_EFFICIENCY_SETTINGS);
     expect(normalizeEfficiencySettings({ role_templates: null as never }).role_templates).toEqual([]);
+  });
+});
+
+describe('team board execution states', () => {
+  const work: ITeamSlotWork = {
+    slot_id: 'worker',
+    role: 'teammate',
+    state: 'running',
+    active_turn_id: 'turn',
+    active_task_id: 'task',
+    active_turn_started_at_ms: null,
+    active_turn_elapsed_ms: null,
+    active_turn_slow: null,
+    active_turn_slow_threshold_ms: null,
+    blocked_reason: null,
+    team_run_id: null,
+    queued_foreground_count: 0,
+    queued_background_count: 0,
+  };
+  const task: ITeamTaskItem = {
+    id: 'task',
+    team_id: 'team',
+    subject: 'Review release',
+    kind: 'review',
+    owner: 'worker',
+    status: 'in_progress',
+    blocked_by: [],
+    blocks: [],
+    created_at: 0,
+    updated_at: 0,
+  };
+
+  it('uses an executing turn ahead of stale roster status', () => {
+    expect(getTeamMemberStatus(work, 'ready', false, false, 'idle')).toBe('active');
+  });
+
+  it('shows a real approval before counting active execution', () => {
+    expect(getTeamMemberStatus(work, 'ready', true, false, 'active')).toBe('approval');
+    expect(getTaskDisplay(task, new Set(), work, 'approval')).toEqual({ bucket: 'waiting', state: 'approval' });
+  });
+
+  it('classifies review tasks by dependencies and executing turn', () => {
+    const blockedTask = { ...task, unresolved_dependencies: { prerequisite: 'deleted' as const } };
+    expect(getTaskDisplay(blockedTask, new Set(), work, 'active').bucket).toBe('blocked');
+    expect(getTaskDisplay(task, new Set(), work, 'active').bucket).toBe('running');
+    expect(getTaskDisplay(task, new Set(), { ...work, active_task_id: 'other' }, 'active').bucket).toBe('waiting');
+  });
+
+  it('disambiguates short task references when the suffix is shared', () => {
+    expect(shortTaskId('a0abcdef0', ['a0abcdef0', 'a1abcdef0'])).toBe('0abcdef0');
   });
 });

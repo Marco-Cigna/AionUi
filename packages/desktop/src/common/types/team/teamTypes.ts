@@ -103,6 +103,7 @@ export type ITeamSlotWork = {
   queued_foreground_count: number;
   queued_background_count: number;
   active_turn_id: string | null;
+  active_task_id?: string | null;
   active_turn_started_at_ms: number | null;
   active_turn_elapsed_ms: number | null;
   active_turn_slow: boolean | null;
@@ -387,6 +388,7 @@ export type TTeamMemberUsageSummary = {
 
 export type TTeamTaskUsageSummary = {
   task_id: string;
+  latest_turn_by_slot?: TTeamTurnUsageRecord[];
   totals: TTeamUsageAggregate;
 };
 
@@ -486,6 +488,7 @@ export type TTeamSleepAgentResponse = {
 
 /** Read-only task for the team activity view (matches backend TeamTaskResponse; no metadata). */
 export type ITeamTaskItem = {
+  unresolved_dependencies?: Record<string, 'open' | 'deleted' | 'missing'>;
   id: string;
   team_id: string;
   subject: string;

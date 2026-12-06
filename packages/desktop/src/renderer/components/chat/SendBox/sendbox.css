@@ -707,3 +707,19 @@ span:has(.send-button-custom) {
   border-radius: 50% !important;
   box-shadow: none !important;
 }
+
+@container (max-width: 420px) {
+  .sendbox-toolbar {
+    flex-wrap: wrap;
+  }
+
+  .sendbox-toolbar .sendbox-left-tool-group,
+  .sendbox-toolbar .sendbox-actions {
+    flex-wrap: wrap;
+  }
+
+  .sendbox-toolbar .sendbox-actions {
+    margin-inline-start: auto;
+    justify-content: flex-end;
+  }
+}

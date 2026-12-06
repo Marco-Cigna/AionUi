@@ -4,19 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import {
-  Alert,
-  Button,
-  Drawer,
-  Message,
-  Modal,
-  Progress,
-  Radio,
-  Select,
-  Spin,
-  Tag,
-  Tooltip,
-} from '@arco-design/web-react';
+import { Alert, Button, Drawer, Message, Modal, Progress, Select, Spin, Tag, Tooltip } from '@arco-design/web-react';
 import { Lock, PauseOne, Play, Refresh, SettingTwo, Sleep } from '@icon-park/react';
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -29,6 +17,14 @@ import TeamChatView from '../components/TeamChatView';
 import type { TeamRunReconcileResult, TeamRunViewState } from '../hooks/useTeamRunView';
 import TeamTaskDetailDrawer from './TeamTaskDetailDrawer';
 import { formatTeamStatusSummary, formatTokenCount } from './teamSlashCommands';
+import {
+  countRunningWorkers,
+  getTaskDisplay,
+  shortTaskId,
+  type TaskBucket,
+  type TeamMemberDisplayStatus,
+} from './teamBoardState';
+import styles from './TeamEfficiencyBoard.module.css';
 import type { useTeamEfficiency } from './useTeamEfficiency';
 
 type BoardSubView = 'board' | 'graph' | 'activity';
@@ -40,6 +36,10 @@ type Props = {
   efficiency: ReturnType<typeof useTeamEfficiency>;
   leadAssistant?: TeamAssistant;
   leadConversation?: TChatConversation | null;
+  leadConversationLoading: boolean;
+  leadConversationError: boolean;
+  onRetryLeadConversation: () => void;
+  memberStatuses: ReadonlyMap<string, TeamMemberDisplayStatus>;
   teamRunView: TeamRunViewState;
   onTeamRunAck: (ack: ITeamRunAck) => void;
   onTeamSlotPaused: (slot_id: string) => void;
@@ -48,17 +48,6 @@ type Props = {
   onLeadSwitched: () => Promise<void>;
   onPrefillLeadChat: (text: string) => void;
 };
-
-type TaskBucket = 'blocked' | 'ready' | 'running' | 'review' | 'done';
-
-function classifyTaskBucket(task: ITeamTaskItem, completedIds: Set<string>): TaskBucket {
-  if (task.status === 'completed') return 'done';
-  if (task.kind === 'review' && task.status !== 'deleted') return 'review';
-  if (task.status === 'in_progress') return 'running';
-  const hasOpenBlocker = task.blocked_by.some((dep) => !completedIds.has(dep));
-  if (hasOpenBlocker) return 'blocked';
-  return 'ready';
-}
 
 const LEAD_PROVIDER_OPTIONS = [
   { value: 'claude', label: 'Claude' },
@@ -100,7 +89,7 @@ const WorkerReadOnlyDrawer: React.FC<{
           <Spin />
         </div>
       ) : conversation ? (
-        <div className='h-[calc(100vh-110px)]'>
+        <div className='flex h-[calc(100vh-110px)] min-h-0 flex-col'>
           <TeamChatView
             conversation={conversation}
             hideSendBox
@@ -124,12 +113,9 @@ const WorkerReadOnlyDrawer: React.FC<{
 const DagGraphView: React.FC<{
   tasks: ITeamTaskItem[];
   onSelect: (task: ITeamTaskItem) => void;
-}> = ({ tasks, onSelect }) => {
+  taskDisplay: ReadonlyMap<string, ReturnType<typeof getTaskDisplay>>;
+}> = ({ tasks, onSelect, taskDisplay }) => {
   const activeTasks = useMemo(() => tasks.filter((item) => item.status !== 'deleted'), [tasks]);
-  const completedIds = useMemo(
-    () => new Set(activeTasks.filter((item) => item.status === 'completed').map((item) => item.id)),
-    [activeTasks]
-  );
 
   const layout = useMemo(() => {
     const byId = new Map(activeTasks.map((t) => [t.id, t]));
@@ -204,7 +190,7 @@ const DagGraphView: React.FC<{
         {activeTasks.map((task) => {
           const pt = layout.pos.get(task.id);
           if (!pt) return null;
-          const bucket = classifyTaskBucket(task, completedIds);
+          const bucket = taskDisplay.get(task.id)?.bucket ?? 'ready';
           const stroke =
             bucket === 'done'
               ? 'rgb(var(--success-6))'
@@ -218,6 +204,14 @@ const DagGraphView: React.FC<{
               key={task.id}
               transform={`translate(${pt.x}, ${pt.y})`}
               className='cursor-pointer'
+              role='button'
+              tabIndex={0}
+              aria-label={task.subject}
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter' && event.key !== ' ') return;
+                event.preventDefault();
+                onSelect(task);
+              }}
               onClick={() => onSelect(task)}
             >
               <rect width={172} height={52} rx={8} fill='var(--color-bg-2)' stroke={stroke} strokeWidth={1.5} />
@@ -242,6 +236,10 @@ const TeamEfficiencyBoard: React.FC<Props> = ({
   efficiency,
   leadAssistant,
   leadConversation,
+  leadConversationLoading,
+  leadConversationError,
+  onRetryLeadConversation,
+  memberStatuses,
   teamRunView,
   onTeamRunAck,
   onTeamSlotPaused,
@@ -252,28 +250,54 @@ const TeamEfficiencyBoard: React.FC<Props> = ({
 }) => {
   const { t } = useTranslation();
   const [subView, setSubView] = useState<BoardSubView>('board');
-  const [selectedTask, setSelectedTask] = useState<ITeamTaskItem | null>(null);
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const selectTask = (task: ITeamTaskItem) => setSelectedTaskId(task.id);
   const [inspectWorker, setInspectWorker] = useState<TeamAssistant | null>(null);
 
   const visibleTasks = useMemo(() => efficiency.tasks.filter((task) => task.status !== 'deleted'), [efficiency.tasks]);
+  const taskIds = useMemo(() => visibleTasks.map((task) => task.id), [visibleTasks]);
   const completedIds = useMemo(
     () => new Set(visibleTasks.filter((task) => task.status === 'completed').map((task) => task.id)),
     [visibleTasks]
   );
+
+  const taskDisplay = useMemo(() => {
+    const usageByTask = new Map(efficiency.usage?.by_task.map((summary) => [summary.task_id, summary]));
+    return new Map(
+      visibleTasks.map((task) => {
+        const owner = task.owner;
+        const latestTurn =
+          usageByTask.get(task.id)?.latest_turn_by_slot?.find((turn) => turn.slot_id === owner) ??
+          efficiency.usage?.recent_turns.find((turn) => turn.task_id === task.id && turn.slot_id === owner);
+        return [
+          task.id,
+          getTaskDisplay(
+            task,
+            completedIds,
+            owner ? teamRunView.slotWorkBySlot[owner] : undefined,
+            owner ? memberStatuses.get(owner) : undefined,
+            latestTurn
+          ),
+        ] as const;
+      })
+    );
+  }, [completedIds, efficiency.usage, visibleTasks, memberStatuses, teamRunView.slotWorkBySlot]);
+  const selectedTask = visibleTasks.find((task) => task.id === selectedTaskId) ?? null;
 
   const columns = useMemo(() => {
     const grouped: Record<TaskBucket, ITeamTaskItem[]> = {
       blocked: [],
       ready: [],
       running: [],
+      waiting: [],
       review: [],
       done: [],
     };
     for (const task of visibleTasks) {
-      grouped[classifyTaskBucket(task, completedIds)].push(task);
+      grouped[taskDisplay.get(task.id)?.bucket ?? 'ready'].push(task);
     }
     return grouped;
-  }, [completedIds, visibleTasks]);
+  }, [taskDisplay, visibleTasks]);
 
   const usageBySlot = useMemo(() => {
     const map = new Map<
@@ -294,10 +318,10 @@ const TeamEfficiencyBoard: React.FC<Props> = ({
   const doneCount = columns.done.length;
   const progressPct = visibleTasks.length > 0 ? Math.round((doneCount / visibleTasks.length) * 100) : 0;
   const tokensPerTask = doneCount > 0 ? Math.round(totalTokens / doneCount) : 0;
-  const activeAgentCount = assistants.filter((a) => a.status === 'active').length;
+  const workerCount = countRunningWorkers(assistants, memberStatuses);
 
   const leadUsage = leadAssistant ? usageBySlot.get(leadAssistant.slot_id) : undefined;
-  const leadWakesEntries = Object.entries(leadUsage?.totals.wakes_by_source ?? {});
+  const leadWakesEntries = Object.entries(leadUsage?.totals.wakes_by_source ?? {}).sort((a, b) => b[1] - a[1]);
   const totalLeadWakes = leadWakesEntries.reduce((sum, [, count]) => sum + count, 0);
 
   const handleTogglePause = async () => {
@@ -347,7 +371,14 @@ const TeamEfficiencyBoard: React.FC<Props> = ({
 
   const handleSleepWorker = async (worker: TeamAssistant) => {
     try {
-      await efficiency.sleepAgent(worker.slot_id);
+      const result = await efficiency.sleepAgent(worker.slot_id);
+      await onRunStateStale();
+      if (!result.asleep) {
+        Message.warning(
+          t('team.efficiency.sleepUnavailable', { defaultValue: 'Worker was already asleep or unavailable.' })
+        );
+        return;
+      }
       Message.info(
         t('team.efficiency.workerSlept', {
           defaultValue: `${worker.assistant_name} put to sleep (will auto-wake on next task).`,
@@ -363,13 +394,14 @@ const TeamEfficiencyBoard: React.FC<Props> = ({
     { key: 'blocked', label: t('team.efficiency.col.blocked', { defaultValue: 'Blocked' }) },
     { key: 'ready', label: t('team.efficiency.col.ready', { defaultValue: 'Ready' }) },
     { key: 'running', label: t('team.efficiency.col.running', { defaultValue: 'Running' }) },
+    { key: 'waiting', label: t('team.efficiency.col.waiting', { defaultValue: 'Waiting' }) },
     { key: 'review', label: t('team.efficiency.col.review', { defaultValue: 'Review' }) },
     { key: 'done', label: t('team.efficiency.col.done', { defaultValue: 'Done' }) },
   ];
 
   return (
-    <div className='grid h-full w-full grid-cols-1 xl:grid-cols-[minmax(0,1fr)_380px] gap-12px p-12px overflow-hidden bg-bg-2'>
-      <div className='flex min-w-0 flex-col gap-10px overflow-y-auto pr-4px'>
+    <div className={styles.layout}>
+      <div className='flex min-w-0 min-h-0 flex-col gap-10px overflow-y-auto pr-4px'>
         {/* Top KPI Header */}
         <div className='rounded-10px border border-solid border-border-2 bg-bg-1 p-12px shadow-sm'>
           <div className='flex flex-wrap items-center justify-between gap-12px'>
@@ -417,7 +449,7 @@ const TeamEfficiencyBoard: React.FC<Props> = ({
             <div>
               <div className='font-600 text-15px text-t-primary'>{formatTokenCount(totalTokens)}</div>
               <div className='text-11px text-t-tertiary'>
-                {t('team.efficiency.kpi.tokensToday', { defaultValue: 'tokens used' })}
+                {t('team.efficiency.kpi.tokensWithCache', { defaultValue: 'Team tokens incl. cache reads' })}
               </div>
             </div>
             <div>
@@ -425,7 +457,7 @@ const TeamEfficiencyBoard: React.FC<Props> = ({
                 {doneCount > 0 ? formatTokenCount(tokensPerTask) : '—'}
               </div>
               <div className='text-11px text-t-tertiary'>
-                {t('team.efficiency.kpi.perTask', { defaultValue: 'per finished task' })}
+                {t('team.efficiency.kpi.teamAverage', { defaultValue: 'team average per completed task shown' })}
               </div>
             </div>
             <div>
@@ -435,20 +467,38 @@ const TeamEfficiencyBoard: React.FC<Props> = ({
               </div>
               {leadWakesEntries.length > 0 ? (
                 <div className='mt-2px flex flex-wrap gap-4px'>
-                  {leadWakesEntries.slice(0, 4).map(([src, cnt]) => (
+                  {leadWakesEntries.slice(0, 3).map(([src, cnt]) => (
                     <Tag key={src} size='small'>
-                      {src}: {cnt}
+                      {t(`team.efficiency.wakeSource.${src}`, { defaultValue: src.replaceAll('_', ' ') })} · {cnt}
                     </Tag>
                   ))}
+                  {leadWakesEntries.length > 3 ? (
+                    <Tooltip
+                      content={leadWakesEntries.map(([source, count]) => (
+                        <div key={source}>
+                          {t(`team.efficiency.wakeSource.${source}`, { defaultValue: source.replaceAll('_', ' ') })} ·{' '}
+                          {count}
+                        </div>
+                      ))}
+                    >
+                      <Button size='mini' type='text'>
+                        {t('team.efficiency.allWakes', { defaultValue: 'All reasons' })}
+                      </Button>
+                    </Tooltip>
+                  ) : null}
                 </div>
               ) : null}
             </div>
             <div>
               <div className='font-600 text-15px text-t-primary'>
-                {activeAgentCount}/{assistants.length}
+                {workerCount.unknown === workerCount.total && workerCount.total > 0 ? '—' : workerCount.active}/
+                {workerCount.total}
               </div>
               <div className='text-11px text-t-tertiary'>
-                {t('team.efficiency.kpi.agentsRunning', { defaultValue: 'agents running' })}
+                {t('team.efficiency.kpi.workersRunning', { defaultValue: 'workers running' })}
+                {workerCount.unknown > 0
+                  ? ` · ${t('team.efficiency.unknownWorkers', { count: workerCount.unknown, defaultValue: '{{count}} unknown' })}`
+                  : null}
               </div>
             </div>
           </div>
@@ -462,32 +512,58 @@ const TeamEfficiencyBoard: React.FC<Props> = ({
             const ctxSize = slotUsage?.latest_context_size ?? 0;
             const ctxWin = slotUsage?.context_window ?? 200_000;
             const ctxPct = ctxWin > 0 ? Math.min(100, Math.round((ctxSize / ctxWin) * 100)) : 0;
-            const activeTask = visibleTasks.find(
-              (item) => item.status === 'in_progress' && item.owner === assistant.slot_id
-            );
-            const isDormant = assistant.status === 'dormant';
+            const activeTaskId = teamRunView.slotWorkBySlot[assistant.slot_id]?.active_task_id;
+            const activeTask =
+              visibleTasks.find((task) => task.id === activeTaskId) ??
+              visibleTasks.find((task) => task.status === 'in_progress' && task.owner === assistant.slot_id);
+            const status = memberStatuses.get(assistant.slot_id) ?? 'unknown';
+            const isDormant = status === 'dormant';
+            const canSleep = !isLead && status === 'idle' && !activeTask;
+            const modelLabel = [assistant.assistant_backend, assistant.model].filter(Boolean).join(' · ');
             return (
               <div
                 key={assistant.slot_id}
-                onClick={() => {
-                  if (!isLead) setInspectWorker(assistant);
-                }}
-                className={`rounded-8px border border-solid border-border-2 bg-bg-1 p-8px ${
-                  !isLead ? 'cursor-pointer hover:border-[color:rgb(var(--primary-6))]' : ''
-                } ${isDormant ? 'opacity-65' : ''}`}
+                className={`min-w-0 rounded-8px border border-solid border-border-2 bg-bg-1 p-8px ${isDormant ? 'opacity-80' : ''}`}
                 style={{ borderLeftWidth: 4, borderLeftColor: colorOf(assistant.slot_id) }}
               >
                 <div className='flex items-center justify-between gap-4px'>
-                  <span className='font-600 text-13px text-t-primary truncate'>{assistant.assistant_name}</span>
+                  {isLead ? (
+                    <span className='font-600 text-13px text-t-primary'>{assistant.assistant_name}</span>
+                  ) : (
+                    <Tooltip content={assistant.assistant_name}>
+                      <Button
+                        type='text'
+                        size='mini'
+                        className='!px-0 min-w-0'
+                        onClick={() => setInspectWorker(assistant)}
+                      >
+                        <span className='font-600 text-13px text-t-primary truncate'>{assistant.assistant_name}</span>
+                      </Button>
+                    </Tooltip>
+                  )}
                   <div className='flex items-center gap-4px'>
-                    <Tag size='small' color={assistant.status === 'active' ? 'green' : 'gray'}>
-                      {assistant.status}
+                    <Tag
+                      size='small'
+                      color={
+                        status === 'active'
+                          ? 'green'
+                          : status === 'failed'
+                            ? 'red'
+                            : status === 'approval' || status === 'paused'
+                              ? 'orange'
+                              : 'gray'
+                      }
+                    >
+                      {t(`team.efficiency.memberState.${status}`, { defaultValue: status })}
                     </Tag>
-                    {!isLead && assistant.status !== 'active' && !isDormant ? (
+                    {canSleep ? (
                       <Tooltip content={t('team.efficiency.sleepWorker', { defaultValue: 'Sleep idle worker' })}>
                         <Button
                           type='text'
                           size='mini'
+                          aria-label={t('team.efficiency.sleepWorker', { defaultValue: 'Sleep idle worker' })}
+                          disabled={Boolean(efficiency.busyAction)}
+                          loading={efficiency.busyAction === `sleep:${assistant.slot_id}`}
                           icon={<Sleep theme='outline' size='12' fill='currentColor' />}
                           onClick={(e) => {
                             e.stopPropagation();
@@ -498,17 +574,25 @@ const TeamEfficiencyBoard: React.FC<Props> = ({
                     ) : null}
                   </div>
                 </div>
-                <div className='mt-2px text-11px text-t-secondary truncate'>
-                  {assistant.assistant_backend}
-                  {assistant.model ? ` · ${assistant.model}` : ''}
+                <div className='mt-2px text-11px text-t-secondary break-words' title={modelLabel}>
+                  {modelLabel}
                 </div>
-                <div className='mt-2px text-11px text-t-tertiary truncate'>
-                  {activeTask ? activeTask.subject : isLead ? 'Coordinating' : isDormant ? 'Asleep' : 'Idle'}
-                </div>
+                {activeTask ? (
+                  <Button
+                    type='text'
+                    size='mini'
+                    className='!px-0 !h-auto !whitespace-normal text-start'
+                    onClick={() => selectTask(activeTask)}
+                  >
+                    <span className='break-words text-11px text-t-secondary'>{activeTask.subject}</span>
+                  </Button>
+                ) : null}
                 <div className='mt-6px flex items-center gap-6px'>
-                  <Progress percent={ctxPct} size='mini' showText={false} className='flex-1' />
+                  {slotUsage?.context_window ? (
+                    <Progress percent={ctxPct} size='mini' showText={false} className='flex-1' />
+                  ) : null}
                   <span className='text-10px text-t-tertiary whitespace-nowrap'>
-                    {ctxSize > 0 ? `${formatTokenCount(ctxSize)} ctx` : '0 ctx'}
+                    {slotUsage?.latest_context_size != null ? `${formatTokenCount(ctxSize)} ctx` : '—'}
                   </span>
                 </div>
               </div>
@@ -545,6 +629,7 @@ const TeamEfficiencyBoard: React.FC<Props> = ({
             status={efficiency.settings.paused ? 'success' : 'warning'}
             size='small'
             loading={efficiency.busyAction === 'pause'}
+            disabled={!efficiency.settingsAvailable}
             icon={
               efficiency.settings.paused ? (
                 <Play theme='outline' size='14' fill='currentColor' />
@@ -559,19 +644,28 @@ const TeamEfficiencyBoard: React.FC<Props> = ({
               : t('team.efficiency.pauseTeam', { defaultValue: 'Pause team' })}
           </Button>
           <span className='text-12px text-t-tertiary'>
-            {efficiency.settings.paused
-              ? t('team.efficiency.pauseHint', { defaultValue: 'No new tasks will start until resumed.' })
-              : t('team.efficiency.runningHint', {
-                  defaultValue: `Auto-dispatch active · max ${efficiency.settings.max_workers} worker(s)`,
-                  maxWorkers: efficiency.settings.max_workers,
-                })}
+            {!efficiency.settingsAvailable
+              ? t('team.efficiency.unknownDispatch')
+              : efficiency.settings.paused
+                ? t('team.efficiency.pauseHint', { defaultValue: 'No new tasks will start until resumed.' })
+                : efficiency.settings.auto_dispatch
+                  ? t('team.efficiency.runningHint', { maxWorkers: efficiency.settings.max_workers })
+                  : t('team.efficiency.dispatchOff', { defaultValue: 'Auto-dispatch off' })}
           </span>
           <div className='flex-1' />
-          <Radio.Group type='button' size='small' value={subView} onChange={(val: BoardSubView) => setSubView(val)}>
-            <Radio value='board'>{t('team.efficiency.subview.board', { defaultValue: 'Board' })}</Radio>
-            <Radio value='graph'>{t('team.efficiency.subview.graph', { defaultValue: 'Graph' })}</Radio>
-            <Radio value='activity'>{t('team.efficiency.subview.activity', { defaultValue: 'Activity' })}</Radio>
-          </Radio.Group>
+          <div className='flex gap-4px'>
+            {(['board', 'graph', 'activity'] as const).map((view) => (
+              <Button
+                key={view}
+                size='small'
+                aria-pressed={subView === view}
+                type={subView === view ? 'primary' : 'secondary'}
+                onClick={() => setSubView(view)}
+              >
+                {t(`team.efficiency.subview.${view}`)}
+              </Button>
+            ))}
+          </div>
         </div>
 
         {/* Main Content: Board / Graph / Activity */}
@@ -580,14 +674,14 @@ const TeamEfficiencyBoard: React.FC<Props> = ({
             <TeamActivityView team={team} />
           </div>
         ) : subView === 'graph' ? (
-          <DagGraphView tasks={visibleTasks} onSelect={setSelectedTask} />
+          <DagGraphView tasks={visibleTasks} onSelect={selectTask} taskDisplay={taskDisplay} />
         ) : (
-          <div className='grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-8px items-start'>
+          <div className='grid grid-cols-[repeat(auto-fit,minmax(175px,1fr))] gap-8px items-start'>
             {columnDefs.map((col) => {
               const items = columns[col.key];
               return (
                 <div key={col.key} className='rounded-10px bg-fill-2 p-8px min-h-180px'>
-                  <div className='mb-8px flex items-center justify-between px-4px text-11px font-600 uppercase tracking-wider text-t-tertiary'>
+                  <div className='mb-8px flex items-center justify-between px-4px text-11px font-600 uppercase tracking-wider text-t-secondary'>
                     <span>{col.label}</span>
                     <span>{items.length}</span>
                   </div>
@@ -597,20 +691,28 @@ const TeamEfficiencyBoard: React.FC<Props> = ({
                         ? (assistants.find((a) => a.slot_id === task.owner)?.assistant_name ?? task.owner)
                         : undefined;
                       return (
-                        <div
+                        <Button
                           key={task.id}
-                          onClick={() => setSelectedTask(task)}
-                          className='cursor-pointer rounded-8px border border-solid border-border-2 bg-bg-1 p-8px shadow-sm transition-colors hover:border-[color:rgb(var(--primary-6))]'
+                          type='secondary'
+                          onClick={() => selectTask(task)}
+                          className='!block !h-auto !whitespace-normal !text-start !rounded-8px !border-border-2 !bg-bg-1 !p-8px'
                           style={{
                             borderLeftWidth: 4,
                             borderLeftColor: task.owner ? colorOf(task.owner) : 'var(--color-border-3)',
                           }}
                         >
-                          <div className='font-600 text-12px text-t-primary leading-snug'>
-                            <span className='text-t-tertiary font-400 mr-4px'>#{task.id.slice(0, 6)}</span>
+                          <span className='block font-600 text-12px text-t-primary leading-snug break-words'>
+                            <span className='text-t-secondary font-400 mr-4px' title={task.id}>
+                              #{shortTaskId(task.id, taskIds)}
+                            </span>
                             {task.subject}
-                          </div>
-                          <div className='mt-4px flex flex-wrap gap-4px'>
+                          </span>
+                          <span className='mt-4px flex flex-wrap gap-4px'>
+                            {taskDisplay.get(task.id)?.state ? (
+                              <Tag size='small' color='orange'>
+                                {t(`team.efficiency.taskState.${taskDisplay.get(task.id)?.state}`)}
+                              </Tag>
+                            ) : null}
                             {task.kind ? (
                               <Tag size='small' color='arcoblue'>
                                 {task.kind}
@@ -622,11 +724,11 @@ const TeamEfficiencyBoard: React.FC<Props> = ({
                                 {task.exclusive_resource}
                               </Tag>
                             ) : null}
-                          </div>
+                          </span>
                           {ownerName ? (
-                            <div className='mt-4px text-11px text-t-secondary truncate'>{ownerName}</div>
+                            <span className='block mt-4px text-11px text-t-secondary truncate'>{ownerName}</span>
                           ) : null}
-                        </div>
+                        </Button>
                       );
                     })}
                   </div>
@@ -638,11 +740,16 @@ const TeamEfficiencyBoard: React.FC<Props> = ({
       </div>
 
       {/* Docked Lead Chat Panel */}
-      <aside className='flex h-full min-h-360px flex-col rounded-10px border border-solid border-border-2 bg-bg-1 overflow-hidden'>
+      <aside className='flex min-h-0 min-w-0 flex-col rounded-10px border border-solid border-border-2 bg-bg-1 overflow-hidden'>
         <div className='flex flex-col gap-4px border-b border-solid border-border-2 px-12px py-8px'>
           <div className='flex items-center justify-between gap-8px'>
             <span className='font-600 text-13px text-t-primary'>
               {leadAssistant?.assistant_name ?? t('team.efficiency.leadLabel', { defaultValue: 'Lead' })}
+              {leadAssistant ? (
+                <span className='ml-6px text-11px font-normal text-t-secondary'>
+                  {t(`team.efficiency.memberState.${memberStatuses.get(leadAssistant.slot_id) ?? 'unknown'}`)}
+                </span>
+              ) : null}
             </span>
             <Select
               size='mini'
@@ -673,7 +780,10 @@ const TeamEfficiencyBoard: React.FC<Props> = ({
                   content: (
                     <pre className='m-0 whitespace-pre-wrap text-12px font-mono'>
                       {formatTeamStatusSummary({
+                        t,
                         assistants,
+                        statuses: memberStatuses,
+                        runningTasks: columns.running.length,
                         tasks: visibleTasks,
                         usage: efficiency.usage,
                         settings: efficiency.settings,
@@ -729,7 +839,7 @@ const TeamEfficiencyBoard: React.FC<Props> = ({
           </div>
         ) : null}
 
-        <div className='min-h-0 flex-1 overflow-hidden'>
+        <div className='min-h-0 min-w-0 flex flex-1 flex-col overflow-hidden'>
           {leadConversation && leadAssistant ? (
             <TeamChatView
               conversation={leadConversation}
@@ -744,9 +854,16 @@ const TeamEfficiencyBoard: React.FC<Props> = ({
               onTeamSlotPaused={onTeamSlotPaused}
               onRunStateStale={onRunStateStale}
             />
-          ) : (
+          ) : leadConversationLoading ? (
             <div className='flex h-full items-center justify-center'>
               <Spin />
+            </div>
+          ) : (
+            <div className='flex flex-col gap-8px items-center justify-center h-full p-12px text-t-secondary'>
+              {leadConversationError
+                ? t('team.efficiency.chatLoadFailed', { defaultValue: 'Could not load the Lead conversation.' })
+                : t('team.efficiency.chatUnavailable', { defaultValue: 'Lead conversation unavailable.' })}
+              {leadAssistant ? <Button onClick={onRetryLeadConversation}>{t('common.retry')}</Button> : null}
             </div>
           )}
         </div>
@@ -756,7 +873,9 @@ const TeamEfficiencyBoard: React.FC<Props> = ({
         team_id={team.id}
         task={selectedTask}
         assistants={assistants}
-        onClose={() => setSelectedTask(null)}
+        taskId={selectedTaskId}
+        executionState={selectedTask ? taskDisplay.get(selectedTask.id)?.state : undefined}
+        onClose={() => setSelectedTaskId(null)}
         onAskLead={onPrefillLeadChat}
       />
 

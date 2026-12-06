@@ -394,6 +394,18 @@ describe('AcpModelSelector runtime options', () => {
     expect(messageSuccessMock).toHaveBeenCalledWith('agent.thoughtLevel.switchSuccess');
   });
 
+  it('keeps Codex reasoning available when the model cannot be switched', async () => {
+    const setConfigOption = vi.fn().mockResolvedValue(undefined);
+    useAcpModelInfoMock.mockReturnValue(makeResult({ canSwitch: false, setConfigOption }));
+
+    render(<AcpModelSelector conversation_id='conversation-1' backend='codex' />);
+
+    expect(screen.getByTestId('acp-model-selector')).toHaveTextContent('High');
+    expect(screen.getAllByTestId('submenu-body')).toHaveLength(1);
+    fireEvent.click(screen.getByText('Low'));
+    await waitFor(() => expect(setConfigOption).toHaveBeenCalledWith('thought_level', 'low'));
+  });
+
   it('keeps the old thought value and shows an error when config update fails', async () => {
     const setConfigOption = vi.fn().mockRejectedValue(new Error('command_ack'));
     useAcpModelInfoMock.mockReturnValue(makeResult({ setConfigOption }));
@@ -490,6 +502,7 @@ describe('AcpModelSelector runtime options', () => {
       makeResult({
         model_info: { current_model_id: 'x', current_model_label: 'X', available_models: [] },
         canSwitch: false,
+        thoughtLevel: null,
         isLoading: false,
       })
     );

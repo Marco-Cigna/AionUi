@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import type { TFunction } from 'i18next';
+import { countRunningWorkers, type TeamMemberDisplayStatus } from './teamBoardState';
 import type { SlashCommandItem } from '@/common/chat/slash/types';
 import type {
   ITeamTaskItem,
@@ -98,6 +100,7 @@ export function parseLeadTeamSlashCommand(raw: string): ParsedTeamLeadSlashComma
 
 export function formatTokenCount(tokens: number): string {
   if (!Number.isFinite(tokens) || tokens <= 0) return '0';
+  if (tokens >= 1_000_000_000) return `${(tokens / 1_000_000_000).toFixed(2)}B`;
   if (tokens >= 1_000_000) return `${(tokens / 1_000_000).toFixed(2)}M`;
   if (tokens >= 1_000) return `${Math.round(tokens / 1_000)}k`;
   return String(Math.round(tokens));
@@ -108,21 +111,37 @@ export function formatTeamStatusSummary(params: {
   tasks: ITeamTaskItem[];
   usage?: TTeamUsageSummary;
   settings?: TTeamEfficiencySettings;
+  statuses?: ReadonlyMap<string, TeamMemberDisplayStatus>;
+  runningTasks?: number;
+  t: TFunction;
 }): string {
-  const { assistants, tasks, usage, settings } = params;
+  const { assistants, usage, settings, t } = params;
+  const tasks = params.tasks.filter((task) => task.status !== 'deleted');
   const completed = tasks.filter((item) => item.status === 'completed').length;
-  const running = tasks.filter((item) => item.status === 'in_progress').length;
+  const running = params.runningTasks ?? 0;
+  const assigned = tasks.filter((item) => item.status === 'in_progress').length;
   const pending = tasks.filter((item) => item.status === 'pending').length;
-  const activeWorkers = assistants.filter((a) => a.status === 'active').length;
+  const workers = countRunningWorkers(
+    assistants,
+    params.statuses ?? new Map(assistants.map((a) => [a.slot_id, 'unknown']))
+  );
   const totalTokens = usage
     ? usage.totals.input_tokens + usage.totals.output_tokens + usage.totals.cache_read_tokens
     : 0;
-  const stateLabel = settings?.paused ? 'Paused' : 'Running';
+  const state = settings?.paused ? 'paused' : settings?.auto_dispatch ? 'enabled' : 'disabled';
+  const workerCount = t('team.efficiency.status.workerCounts', { active: workers.active, total: workers.total });
+  const unknownCount = workers.unknown ? t('team.efficiency.status.unknown', { count: workers.unknown }) : '';
 
   return [
-    `Status: ${stateLabel}`,
-    `Tasks: ${completed} done · ${running} running · ${pending} pending (${tasks.length} total)`,
-    `Agents: ${activeWorkers} active / ${assistants.length} total`,
-    `Tokens: ${formatTokenCount(totalTokens)} (${usage?.totals.turns ?? 0} turns)`,
+    t(`team.efficiency.status.${state}`),
+    t('team.efficiency.status.taskCounts', {
+      done: completed,
+      running,
+      assigned: Math.max(0, assigned - running),
+      pending,
+      total: tasks.length,
+    }),
+    [workerCount, unknownCount].filter(Boolean).join(' · '),
+    t('team.efficiency.status.tokens', { tokens: formatTokenCount(totalTokens), turns: usage?.totals.turns ?? 0 }),
   ].join('\n');
 }

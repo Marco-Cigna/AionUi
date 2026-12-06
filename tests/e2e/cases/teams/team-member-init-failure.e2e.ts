@@ -95,7 +95,10 @@ test.describe('Team Member Slot UI', () => {
 
     const statusBadge = page.locator(`[data-testid="team-tab-status-${slotId}"]`);
     await expect(statusBadge).toBeVisible({ timeout: 5_000 });
-    await expect(statusBadge).toHaveAttribute('aria-label', /pending|idle|active|completed|failed/);
+    await expect(statusBadge).toHaveAttribute(
+      'data-status',
+      /^(pending|idle|active|completed|starting|failed|dormant|unknown)$/
+    );
 
     await page.screenshot({ path: 'tests/e2e/results/team-member-fail-02.png' });
 

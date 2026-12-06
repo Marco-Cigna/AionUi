@@ -105,6 +105,7 @@ const hasOrphanedProcessingWork = (state: TeamRunViewState): boolean => {
 
 export const useTeamRunView = (team_id: string) => {
   const [state, setState] = useState<TeamRunViewState>(emptyState);
+  const [statusSnapshotStale, setStatusSnapshotStale] = useState(false);
   const reconcileSeq = useRef(0);
   const liveEventVersion = useRef(0);
 
@@ -116,6 +117,7 @@ export const useTeamRunView = (team_id: string) => {
 
   const reconcile = useCallback(
     async (source = 'manual'): Promise<TeamRunReconcileResult> => {
+      if (source === 'realtime.reconnected') setStatusSnapshotStale(true);
       const requestSnapshot = async (attempt: 0 | 1): Promise<TeamRunReconcileResult> => {
         const seq = ++reconcileSeq.current;
         const requestedAtLiveEventVersion = liveEventVersion.current;
@@ -133,12 +135,13 @@ export const useTeamRunView = (team_id: string) => {
 
         const activeRun = snapshot.active_run ?? undefined;
         if (activeRun) debugTeamRunEvent(`reconcile:${source}`, activeRun);
-        setState({
+        setState((prev) => ({
           activeRun,
           childTurnsBySlot: {},
           slotWorkBySlot: indexSlotWork(snapshot.slot_work),
-          sessionStopped: false,
-        });
+          sessionStopped: snapshot.session_generation === null && prev.sessionStopped,
+        }));
+        setStatusSnapshotStale(false);
         return 'applied';
       };
       return requestSnapshot(0);
@@ -324,9 +327,12 @@ export const useTeamRunView = (team_id: string) => {
       ipcBridge.team.sessionStatusChanged.on((event) => {
         if (event.team_id !== team_id) return;
         if (event.status === 'stopped') {
-          setState((prev) => ({ ...prev, sessionStopped: true }));
+          liveEventVersion.current += 1;
+          setState((prev) => ({ ...prev, sessionStopped: true, slotWorkBySlot: {} }));
         } else if (event.status === 'starting' || event.status === 'ready') {
+          liveEventVersion.current += 1;
           setState((prev) => ({ ...prev, sessionStopped: false }));
+          if (event.status === 'ready') void reconcile('team.sessionReady');
         }
         // 'failed' leaves sessionStopped unchanged.
       }),
@@ -340,10 +346,11 @@ export const useTeamRunView = (team_id: string) => {
   return useMemo(
     () => ({
       state,
+      statusSnapshotStale,
       applyAck,
       applyLocalPause,
       reconcile,
     }),
-    [applyAck, applyLocalPause, reconcile, state]
+    [applyAck, applyLocalPause, reconcile, state, statusSnapshotStale]
   );
 };

@@ -2217,7 +2217,7 @@ const SendBox: React.FC<{
           )}
         </div>
         {!isSingleLine && (
-          <div className='flex items-center justify-between gap-2 w-full'>
+          <div className='sendbox-toolbar flex items-center justify-between gap-2 w-full'>
             <div
               className={
                 isMobileCompact

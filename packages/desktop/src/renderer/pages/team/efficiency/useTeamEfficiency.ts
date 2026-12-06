@@ -30,11 +30,13 @@ export function useTeamEfficiency(team_id: string, assistants: TeamAssistant[]) 
   const [dismissedLimitKey, setDismissedLimitKey] = useState<string | null>(null);
   const autoPausedKeyRef = useRef<string | null>(null);
 
-  const { data: settings = DEFAULT_EFFICIENCY_SETTINGS, mutate: mutateSettings } = useSWR<TTeamEfficiencySettings>(
+  const { data: persistedSettings, mutate: mutateSettings } = useSWR<TTeamEfficiencySettings>(
     team_id ? `team-efficiency-settings/${team_id}` : null,
     async () => normalizeEfficiencySettings(await ipcBridge.team.getEfficiencySettings.invoke({ team_id })),
     { refreshInterval: 15_000, revalidateOnFocus: false }
   );
+
+  const settings = persistedSettings ?? DEFAULT_EFFICIENCY_SETTINGS;
 
   const { data: usage, mutate: mutateUsage } = useSWR<TTeamUsageSummary>(
     team_id ? `team-usage/${team_id}` : null,
@@ -209,6 +211,7 @@ export function useTeamEfficiency(team_id: string, assistants: TeamAssistant[]) 
 
   return {
     settings,
+    settingsAvailable: persistedSettings !== undefined,
     usage,
     locks,
     tasks,

@@ -198,6 +198,9 @@ const AcpModelSelector: React.FC<{
     );
   };
 
+  const canSelectThoughtLevel =
+    (!warmup || warmup.status === 'ready') && Boolean(thoughtLevel && !isConfigOptionBlocked(thoughtLevel.id));
+
   if (!model_info && isLoading) {
     return (
       <div
@@ -209,11 +212,11 @@ const AcpModelSelector: React.FC<{
     );
   }
 
-  if (!model_info) {
+  if (!model_info && !canSelectThoughtLevel) {
     return renderReadonlyPill(t('conversation.welcome.useCliModel'), t('conversation.welcome.modelSwitchNotSupported'));
   }
 
-  if (!canSwitch) {
+  if (!canSwitch && !canSelectThoughtLevel) {
     return renderReadonlyPill(combinedLabel, tooltipContent);
   }
 
@@ -229,23 +232,25 @@ const AcpModelSelector: React.FC<{
             <>
               {/* Two-level layout: first level shows model + thought-level rows;
                   each expands into a left-side submenu with the full option list. */}
-              <Menu.SubMenu
-                key='model'
-                triggerProps={RUNTIME_SUBMENU_TRIGGER_PROPS}
-                title={
-                  <RuntimeSelectorSubMenuTitle
-                    label={t('common.model', { defaultValue: 'Model' })}
-                    value={display_label}
+              {canSwitch && model_info ? (
+                <Menu.SubMenu
+                  key='model'
+                  triggerProps={RUNTIME_SUBMENU_TRIGGER_PROPS}
+                  title={
+                    <RuntimeSelectorSubMenuTitle
+                      label={t('common.model', { defaultValue: 'Model' })}
+                      value={display_label}
+                    />
+                  }
+                >
+                  <RuntimeSelectorModelList
+                    models={model_info.available_models}
+                    currentModelId={model_info.current_model_id}
+                    disabled={isRuntimeSetting || isConfigOptionBlocked('model')}
+                    onSelect={selectModel}
                   />
-                }
-              >
-                <RuntimeSelectorModelList
-                  models={model_info.available_models}
-                  currentModelId={model_info.current_model_id}
-                  disabled={isRuntimeSetting || isConfigOptionBlocked('model')}
-                  onSelect={selectModel}
-                />
-              </Menu.SubMenu>
+                </Menu.SubMenu>
+              ) : null}
               <Menu.SubMenu
                 key='thought-level'
                 triggerProps={RUNTIME_SUBMENU_TRIGGER_PROPS}
@@ -276,7 +281,7 @@ const AcpModelSelector: React.FC<{
                 ))}
               </Menu.SubMenu>
             </>
-          ) : (
+          ) : model_info ? (
             /* No thought level: the dropdown is the model list directly. */
             <RuntimeSelectorModelList
               models={model_info.available_models}
@@ -284,7 +289,7 @@ const AcpModelSelector: React.FC<{
               disabled={isRuntimeSetting || isConfigOptionBlocked('model')}
               onSelect={selectModel}
             />
-          )}
+          ) : null}
         </Menu>
       }
     >
