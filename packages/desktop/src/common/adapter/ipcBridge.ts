@@ -1381,6 +1381,10 @@ export type GetConversationMessagesParams = {
 };
 
 export const database = {
+  getMessageAnchors: httpGet<
+    { message_id: string; msg_id: string | null; question: string; answer: string }[],
+    { conversation_id: string }
+  >((p) => '/api/conversations/' + encodeURIComponent(p.conversation_id) + '/message-anchors'),
   getConversationMessages: httpGet<
     MessageCursorPage<import('@/common/chat/chatLib').TMessage>,
     GetConversationMessagesParams

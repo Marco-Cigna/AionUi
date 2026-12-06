@@ -597,6 +597,12 @@
   },
   "agentTip": {
     "codes": {
+      "MODEL_CHANGED": {
+        "body": "モデルが {{model}} に切り替わりました"
+      },
+      "MODEL_NEXT_TURN": {
+        "body": "次のターンのモデル：{{model}}"
+      },
       "ACP_EMPTY_TURN": {
         "body": "このリクエストでは、表示できる返信はありませんでした。"
       },

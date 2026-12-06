@@ -233,10 +233,11 @@ export async function httpRequest<T>(
     Object.assign(headers, options.headers);
   }
 
-  console.debug(
-    `[httpBridge] ${method} ${path}`,
-    body !== undefined ? JSON.stringify(redactForLog(body)).slice(0, 500) : '(no body)'
-  );
+  if (process.env.NODE_ENV === 'development')
+    console.debug(
+      `[httpBridge] ${method} ${path}`,
+      body !== undefined ? JSON.stringify(redactForLog(body)).slice(0, 500) : '(no body)'
+    );
 
   let response = await sendHttpRequest(method, path, headers, body);
 
@@ -475,7 +476,7 @@ function ensureWs(): void {
       };
       const eventName = msg.name ?? msg.event;
       const payload = msg.data ?? msg.payload;
-      console.debug('[WS:msg]', eventName, JSON.stringify(payload).slice(0, 200));
+      if (process.env.NODE_ENV === 'development') console.debug('[WS:msg]', eventName);
       if (eventName) {
         dispatchWsEvent(eventName, payload);
       }

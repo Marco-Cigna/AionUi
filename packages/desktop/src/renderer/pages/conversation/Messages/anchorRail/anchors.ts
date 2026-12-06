@@ -41,6 +41,7 @@ export const buildMessageAnchors = (messages: TMessage[]): MessageAnchorItem[] =
     if (message.hidden) continue;
     if (!isTextMessage(message)) continue;
 
+    if (message.position !== 'right' && (message.position !== 'left' || !current || current.answer)) continue;
     const text = normalizeText(message.content.content || '');
     if (!text) continue;
 

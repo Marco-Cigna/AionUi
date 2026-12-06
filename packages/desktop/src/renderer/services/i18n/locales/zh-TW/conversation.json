@@ -597,6 +597,12 @@
   },
   "agentTip": {
     "codes": {
+      "MODEL_CHANGED": {
+        "body": "模型已切換為 {{model}}"
+      },
+      "MODEL_NEXT_TURN": {
+        "body": "下一輪使用的模型：{{model}}"
+      },
       "ACP_EMPTY_TURN": {
         "body": "這次請求沒有產生任何可見回覆。"
       },

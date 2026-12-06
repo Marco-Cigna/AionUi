@@ -603,6 +603,12 @@
   },
   "agentTip": {
     "codes": {
+      "MODEL_CHANGED": {
+        "body": "O modelo mudou para {{model}}"
+      },
+      "MODEL_NEXT_TURN": {
+        "body": "Modelo para o próximo turno: {{model}}"
+      },
       "ACP_EMPTY_TURN": {
         "body": "Esta solicitação não gerou nenhuma resposta visível."
       },

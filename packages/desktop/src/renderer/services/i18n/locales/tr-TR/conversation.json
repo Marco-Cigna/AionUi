@@ -599,6 +599,12 @@
   },
   "agentTip": {
     "codes": {
+      "MODEL_CHANGED": {
+        "body": "Model {{model}} olarak değiştirildi"
+      },
+      "MODEL_NEXT_TURN": {
+        "body": "Sonraki turda kullanılacak model: {{model}}"
+      },
       "ACP_EMPTY_TURN": {
         "body": "Bu istek görünür bir yanıt üretmedi."
       },

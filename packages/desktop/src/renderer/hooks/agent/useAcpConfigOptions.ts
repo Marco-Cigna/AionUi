@@ -242,14 +242,13 @@ const configOptionsInFlight = new Map<string, Promise<AcpConfigOptionDto[] | nul
 
 function fetchConfigOptionsOnce(
   key: AcpConfigOptionsKey,
-  port: AcpConfigOptionsPort
+  load: AcpConfigOptionsPort['load']
 ): Promise<AcpConfigOptionDto[] | null> {
   const [, conversation_id] = key;
   const existing = configOptionsInFlight.get(conversation_id);
   if (existing) return existing;
 
-  const promise = port
-    .load(conversation_id)
+  const promise = load(conversation_id)
     .then((options) => options ?? null)
     .finally(() => {
       if (configOptionsInFlight.get(conversation_id) === promise) {
@@ -277,6 +276,7 @@ export function useAcpConfigOptions({
   const [pendingValues, setPendingValues] = useState<Record<string, string>>(() =>
     getConversationPending(conversation_id)
   );
+  const loadOptions = configOptionsPort.load;
   const [isReloading, setIsReloading] = useState(false);
   const runtimeIdentity = enabled ? conversation_id : null;
   const runtimeIdentityRef = useRef(runtimeIdentity);
@@ -296,7 +296,7 @@ export function useAcpConfigOptions({
     isLoading,
   } = useSWR<AcpConfigOptionDto[] | null, unknown, AcpConfigOptionsKey | null>(
     enabled ? key : null,
-    (runtimeKey) => fetchConfigOptionsOnce(runtimeKey, configOptionsPort),
+    (runtimeKey) => fetchConfigOptionsOnce(runtimeKey, loadOptions),
     {
       revalidateOnMount: false,
     }
@@ -341,7 +341,7 @@ export function useAcpConfigOptions({
     setIsReloading(true);
     try {
       await prepareRuntime?.();
-      const next = await fetchConfigOptionsOnce(key, configOptionsPort);
+      const next = await fetchConfigOptionsOnce(key, loadOptions);
       if (next) {
         replaceSnapshot(next);
         if (runtimeGenerationRef.current === runtimeGeneration) {
@@ -354,7 +354,7 @@ export function useAcpConfigOptions({
       setIsReloading(false);
       throw error;
     }
-  }, [key, configOptionsPort, prepareRuntime, replaceSnapshot]);
+  }, [key, loadOptions, prepareRuntime, replaceSnapshot]);
 
   const setConfigOption = useCallback(
     async (optionId: string, value: string) => {
@@ -365,7 +365,7 @@ export function useAcpConfigOptions({
       try {
         await (prepareSetRuntime ?? prepareRuntime)?.();
         if (isConfigOptionBlocked(optionId)) throw new Error('config_update_in_progress');
-        const beforeSet = await fetchConfigOptionsOnce(key, configOptionsPort);
+        const beforeSet = await fetchConfigOptionsOnce(key, loadOptions);
         if (beforeSet) replaceSnapshot(beforeSet);
         if (isConfigOptionBlocked(optionId)) throw new Error('config_update_in_progress');
         const response = configOptionsPort.setConfigOption
@@ -396,7 +396,16 @@ export function useAcpConfigOptions({
         setConversationSetStatus(conversation_id, { state: 'idle' });
       }
     },
-    [conversation_id, isConfigOptionBlocked, key, configOptionsPort, prepareRuntime, prepareSetRuntime, replaceSnapshot]
+    [
+      conversation_id,
+      isConfigOptionBlocked,
+      key,
+      configOptionsPort,
+      loadOptions,
+      prepareRuntime,
+      prepareSetRuntime,
+      replaceSnapshot,
+    ]
   );
 
   useEffect(() => {

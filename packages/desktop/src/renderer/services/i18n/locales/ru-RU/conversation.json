@@ -605,6 +605,12 @@
   },
   "agentTip": {
     "codes": {
+      "MODEL_CHANGED": {
+        "body": "Модель изменена на {{model}}"
+      },
+      "MODEL_NEXT_TURN": {
+        "body": "Модель для следующего хода: {{model}}"
+      },
       "ACP_EMPTY_TURN": {
         "body": "Этот запрос завершился без видимого ответа."
       },

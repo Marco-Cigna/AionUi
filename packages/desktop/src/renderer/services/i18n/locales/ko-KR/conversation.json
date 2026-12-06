@@ -597,6 +597,12 @@
   },
   "agentTip": {
     "codes": {
+      "MODEL_CHANGED": {
+        "body": "모델이 {{model}}(으)로 변경되었습니다"
+      },
+      "MODEL_NEXT_TURN": {
+        "body": "다음 턴에 사용할 모델: {{model}}"
+      },
       "ACP_EMPTY_TURN": {
         "body": "이번 요청에서는 표시할 수 있는 응답이 없었습니다."
       },

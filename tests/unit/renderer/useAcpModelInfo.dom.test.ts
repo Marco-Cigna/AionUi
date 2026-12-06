@@ -167,6 +167,23 @@ describe('useAcpModelInfo', () => {
     expect(ensureRuntimeInvokeMock).not.toHaveBeenCalled();
   });
 
+  it('does not reload member options when only the team blocking policy changes', async () => {
+    const load = vi.fn().mockResolvedValue(buildConfigOptions('opus-4'));
+    const { result, rerender } = renderHook(
+      ({ blocked }) =>
+        useAcpModelInfo({
+          conversation_id: 'team-member',
+          backend: 'claude',
+          configOptionsPort: { load, isConfigOptionBlocked: () => blocked },
+        }),
+      { initialProps: { blocked: false }, wrapper: createSwrWrapper() }
+    );
+    await waitFor(() => expect(result.current.isRuntimeReady).toBe(true));
+    rerender({ blocked: true });
+    await act(async () => {});
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
   it('runs set-only runtime preparation before selecting a model without warming during initial load', async () => {
     const calls: string[] = [];
     const prepareSetRuntime = vi.fn(async () => {

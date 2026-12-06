@@ -5,25 +5,11 @@
  */
 
 import type { TMessage } from '@/common/chat/chatLib';
-import { loadAllConversationMessagesPaged } from '@/renderer/utils/chat/messagePagination';
+import { ipcBridge } from '@/common';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { buildMessageAnchors, type MessageAnchorItem } from './anchors';
 
-/**
- * Anchors for a conversation's *whole* history, not just the pages currently held
- * in memory.
- *
- * The chat area loads messages lazily, so reopening an old conversation starts
- * with only the newest page. Deriving ticks from that alone made the rail claim a
- * long conversation was short: earlier turns simply had no anchor until the user
- * scrolled up far enough to page them in — which defeats the point of a jump
- * target. So the rail reads the full turn list once, the same way the search
- * panel and conversation export do.
- *
- * The fetched list seeds the rail; the in-memory list then takes over whenever it
- * covers more turns, which is what keeps new messages appearing live without
- * re-reading history on every send.
- */
+/** Seed the rail from turn previews; visible messages supply live updates before history catches up. */
 export const useConversationAnchors = (
   conversationId: string | undefined,
   liveMessages: TMessage[]
@@ -44,12 +30,19 @@ export const useConversationAnchors = (
     // one conversation's anchors while another is open.
     setHistoryAnchors([]);
 
-    // `compact` is enough: ticks only need the preview text, not whole message
-    // bodies, and a long history would otherwise pull a lot of unused content.
-    loadAllConversationMessagesPaged(conversationId, { contentMode: 'compact' })
-      .then((messages) => {
+    ipcBridge.database.getMessageAnchors
+      .invoke({ conversation_id: conversationId })
+      .then((rows) => {
         if (cancelled || requestedIdRef.current !== conversationId) return;
-        setHistoryAnchors(buildMessageAnchors(messages));
+        setHistoryAnchors(
+          rows.map((row, i) => ({
+            index: i + 1,
+            messageId: row.message_id,
+            msgId: row.msg_id ?? undefined,
+            question: row.question,
+            answer: row.answer,
+          }))
+        );
       })
       .catch(() => {
         // Best-effort: the rail still works off the in-memory list, it just starts
@@ -63,10 +56,26 @@ export const useConversationAnchors = (
     };
   }, [conversationId]);
 
-  const liveAnchors = useMemo(() => buildMessageAnchors(liveMessages), [liveMessages]);
-
-  return useMemo(
-    () => (liveAnchors.length >= historyAnchors.length ? liveAnchors : historyAnchors),
-    [liveAnchors, historyAnchors]
+  const liveAnchors = useMemo(
+    () => buildMessageAnchors(liveMessages.filter((message) => message.conversation_id === conversationId)),
+    [conversationId, liveMessages]
   );
+
+  return useMemo(() => {
+    if (!historyAnchors.length || requestedIdRef.current !== conversationId) return liveAnchors;
+    if (!liveAnchors.length) return historyAnchors;
+    const byId = new Map(liveAnchors.map((anchor) => [anchor.messageId, anchor]));
+    const byMsgId = new Map(liveAnchors.filter((anchor) => anchor.msgId).map((anchor) => [anchor.msgId, anchor]));
+    const matched = new Set<MessageAnchorItem>();
+    const result = historyAnchors.map((anchor) => {
+      const live = byId.get(anchor.messageId) ?? (anchor.msgId ? byMsgId.get(anchor.msgId) : undefined);
+      if (!live) return anchor;
+      matched.add(live);
+      return { ...anchor, question: live.question, answer: live.answer || anchor.answer };
+    });
+    for (const anchor of liveAnchors) {
+      if (!matched.has(anchor)) result.push({ ...anchor, index: result.length + 1 });
+    }
+    return result;
+  }, [conversationId, historyAnchors, liveAnchors]);
 };

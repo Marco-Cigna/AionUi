@@ -63,7 +63,7 @@ export const TeamPermissionProvider: React.FC<{
     return warmupPromiseRef.current;
   }, [team_id]);
 
-  const configOptionsPort = useMemo(
+  const transport = useMemo(
     () =>
       createTeamConfigOptionsPort({
         team_id,
@@ -72,11 +72,17 @@ export const TeamPermissionProvider: React.FC<{
           ipcBridge.team.getConfigOptions.invoke({ team_id: targetTeamId, conversation_id }),
         setConfigOption: (conversation_id, option_id, value) =>
           ipcBridge.team.setConfigOption.invoke({ team_id, conversation_id, option_id, value }),
-        isConfigOptionBlocked: (conversation_id, _option_id, category) =>
-          runtimeStartingConversationIds.has(conversation_id) ||
-          (conversation_id === leaderConversationId && category === 'mode' && runtimeStartingConversationIds.size > 0),
       }),
-    [leaderConversationId, runtimeStartingConversationIds, team_id, warmupSession]
+    [team_id, warmupSession]
+  );
+  const configOptionsPort = useMemo<TeamConfigOptionsPort>(
+    () => ({
+      ...transport,
+      isConfigOptionBlocked: (conversation_id, _option_id, category) =>
+        runtimeStartingConversationIds.has(conversation_id) ||
+        (conversation_id === leaderConversationId && category === 'mode' && runtimeStartingConversationIds.size > 0),
+    }),
+    [transport, leaderConversationId, runtimeStartingConversationIds]
   );
 
   const value = useMemo<TeamPermissionContextValue>(
