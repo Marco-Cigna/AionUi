@@ -191,8 +191,17 @@
     }
   },
   "efficiency": {
+    "dispatchMetrics": "{{started}} از {{total}} کار آغاز شد · میانگین انتظار {{seconds}} ثانیه · {{limits}} مورد محدودیت ظرفیت",
+    "needsYou": "نیازمند اقدام شما",
+    "withLead": "در انتظار سرپرست",
+    "waitingStart": "در انتظار شروع",
+    "metrics": "مصرف و عملکرد",
+    "nextRetry": "تلاش بعدی {{time}}",
+    "stateMinutes": "{{minutes}} دقیقه در این وضعیت",
+    "heldBy": "در اختیار {{owner}}",
     "unknownDispatch": "Dispatch settings unavailable",
     "memberState": {
+      "quota": "سقف مصرف مدل",
       "pending": "Pending",
       "starting": "Starting",
       "queued": "Queued",
@@ -207,6 +216,8 @@
       "dormant": "Asleep"
     },
     "taskState": {
+      "quota": "سقف مصرف مدل",
+      "resource": "در انتظار منبع",
       "approval": "Awaiting approval",
       "paused": "Paused",
       "assigned": "Assigned",
@@ -219,6 +230,8 @@
       "missing": "Missing"
     },
     "wakeSource": {
+      "task_assignment": "تخصیص کار",
+      "check_completed": "پایان بررسی",
       "delivery_failure_notification": "Delivery retries exhausted",
       "mcp_send_message": "Team message",
       "recovery_drain": "Work recovery",

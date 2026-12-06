@@ -12,6 +12,7 @@ type Props = {
 const STATUS_CONFIG: Record<TeamMemberDisplayStatus, { color: string }> = {
   starting: { color: 'bg-blue-500' },
   queued: { color: 'bg-blue-500' },
+  quota: { color: 'bg-orange-500' },
   paused: { color: 'bg-orange-500' },
   approval: { color: 'bg-orange-500' },
   stopped: { color: 'bg-gray-400' },

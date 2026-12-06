@@ -67,7 +67,7 @@ const TeamTaskDetailDrawer: React.FC<Props> = ({
             >
               {t('team.efficiency.drawer.askLead', { defaultValue: 'Ask Lead about this' })}
             </Button>
-            {executionState === 'failed' || executionState === 'paused' ? (
+            {executionState === 'failed' || executionState === 'paused' || executionState === 'quota' ? (
               <Button
                 type='secondary'
                 size='small'

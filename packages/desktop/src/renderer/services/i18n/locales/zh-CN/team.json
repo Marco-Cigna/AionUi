@@ -191,8 +191,17 @@
     }
   },
   "efficiency": {
+    "dispatchMetrics": "已开始 {{started}}/{{total}} 项任务 · 平均等待 {{seconds}} 秒 · {{limits}} 次限额事件",
+    "needsYou": "需要你处理",
+    "withLead": "需要组长处理",
+    "waitingStart": "等待启动",
+    "metrics": "用量与性能",
+    "nextRetry": "下次重试 {{time}}",
+    "stateMinutes": "当前状态已持续 {{minutes}} 分钟",
+    "heldBy": "由 {{owner}} 占用",
     "unknownDispatch": "Dispatch settings unavailable",
     "memberState": {
+      "quota": "模型限额",
       "pending": "Pending",
       "starting": "Starting",
       "queued": "Queued",
@@ -207,6 +216,8 @@
       "dormant": "Asleep"
     },
     "taskState": {
+      "quota": "模型限额",
+      "resource": "等待资源",
       "approval": "Awaiting approval",
       "paused": "Paused",
       "assigned": "Assigned",
@@ -219,6 +230,8 @@
       "missing": "Missing"
     },
     "wakeSource": {
+      "task_assignment": "任务分配",
+      "check_completed": "检查已结束",
       "delivery_failure_notification": "Delivery retries exhausted",
       "mcp_send_message": "Team message",
       "recovery_drain": "Work recovery",

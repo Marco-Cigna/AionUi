@@ -18,6 +18,8 @@ import type {
 import { useUsageLimits } from '@/renderer/components/agent/usage/usageStores';
 import { DEFAULT_EFFICIENCY_SETTINGS, normalizeEfficiencySettings } from './teamPresets';
 
+import { mergeBoardTask } from './teamBoardState';
+
 export type PlanLimitWarning = {
   provider: string;
   usedPercent: number;
@@ -26,6 +28,7 @@ export type PlanLimitWarning = {
 };
 
 export function useTeamEfficiency(team_id: string, assistants: TeamAssistant[]) {
+  const [usageVisible, setUsageVisible] = useState(false);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [dismissedLimitKey, setDismissedLimitKey] = useState<string | null>(null);
   const autoPausedKeyRef = useRef<string | null>(null);
@@ -33,48 +36,64 @@ export function useTeamEfficiency(team_id: string, assistants: TeamAssistant[]) 
   const { data: persistedSettings, mutate: mutateSettings } = useSWR<TTeamEfficiencySettings>(
     team_id ? `team-efficiency-settings/${team_id}` : null,
     async () => normalizeEfficiencySettings(await ipcBridge.team.getEfficiencySettings.invoke({ team_id })),
-    { refreshInterval: 15_000, revalidateOnFocus: false }
+    { refreshInterval: 60_000, revalidateOnFocus: true }
   );
 
   const settings = persistedSettings ?? DEFAULT_EFFICIENCY_SETTINGS;
 
   const { data: usage, mutate: mutateUsage } = useSWR<TTeamUsageSummary>(
-    team_id ? `team-usage/${team_id}` : null,
+    team_id && usageVisible ? `team-usage/${team_id}` : null,
     () => ipcBridge.team.getUsage.invoke({ team_id, limit: 150 }),
-    { refreshInterval: 10_000, revalidateOnFocus: false }
+    { refreshInterval: 60_000, revalidateOnFocus: true }
   );
 
   const { data: locks = [], mutate: mutateLocks } = useSWR<TTeamResourceLock[]>(
     team_id ? `team-locks/${team_id}` : null,
     () => ipcBridge.team.listLocks.invoke({ team_id }),
-    { refreshInterval: 5_000, revalidateOnFocus: false }
+    { refreshInterval: 15_000, revalidateOnFocus: true }
   );
 
-  const { data: tasks = [], mutate: mutateTasks } = useSWR<ITeamTaskItem[]>(
+  const { data: cachedTasks, mutate: mutateTasks } = useSWR<ITeamTaskItem[]>(
     team_id ? `team-board-tasks/${team_id}` : null,
     () => ipcBridge.team.listTasks.invoke({ team_id, limit: 500 }),
-    { refreshInterval: 10_000, revalidateOnFocus: false }
+    { refreshInterval: 60_000, revalidateOnFocus: true }
   );
+
+  const tasks = cachedTasks ?? [];
+  const hasSnapshot = cachedTasks !== undefined;
 
   // Live refresh on task and agent status changes.
   useEffect(() => {
-    const unsubTask = ipcBridge.team.taskChanged.on((evt) => {
-      if (evt.team_id === team_id) {
-        void mutateTasks();
-        void mutateUsage();
-      }
-    });
-    const unsubAgent = ipcBridge.team.agentStatusChanged.on((evt) => {
-      if (evt.team_id === team_id) {
+    let refresh: ReturnType<typeof setTimeout> | undefined;
+    let reconcileTasks = false;
+    const scheduleRefresh = (tasksChanged = false) => {
+      reconcileTasks ||= tasksChanged;
+      if (refresh !== undefined) return;
+      refresh = setTimeout(() => {
+        refresh = undefined;
+        if (reconcileTasks) void mutateTasks();
+        reconcileTasks = false;
         void mutateLocks();
         void mutateUsage();
-      }
+      }, 350);
+    };
+    const unsubTask = ipcBridge.team.taskChanged.on((evt) => {
+      if (evt.team_id !== team_id) return;
+      const task = evt.task;
+      if (!task || !hasSnapshot) return scheduleRefresh(true);
+      void mutateTasks((rows) => rows && mergeBoardTask(rows, task), { revalidate: false });
+      // Terminal changes may unblock other rows, even outside the loaded page.
+      scheduleRefresh(task.status === 'completed' || task.status === 'deleted' || task.blocked_by.length > 0);
+    });
+    const unsubAgent = ipcBridge.team.agentStatusChanged.on((evt) => {
+      if (evt.team_id === team_id) scheduleRefresh();
     });
     return () => {
+      clearTimeout(refresh);
       unsubTask();
       unsubAgent();
     };
-  }, [mutateLocks, mutateTasks, mutateUsage, team_id]);
+  }, [hasSnapshot, mutateLocks, mutateTasks, mutateUsage, team_id]);
 
   const updateSettings = useCallback(
     async (patch: TUpdateTeamEfficiencySettings) => {
@@ -211,6 +230,8 @@ export function useTeamEfficiency(team_id: string, assistants: TeamAssistant[]) 
 
   return {
     settings,
+    setUsageVisible,
+    loadUsage: () => ipcBridge.team.getUsage.invoke({ team_id, limit: 150 }),
     settingsAvailable: persistedSettings !== undefined,
     usage,
     locks,

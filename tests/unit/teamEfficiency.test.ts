@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { createInstance } from 'i18next';
 import teamStrings from '@/renderer/services/i18n/locales/en-US/team.json';
 import type { ITeamSlotWork, ITeamTaskItem } from '@/common/types/team/teamTypes';
-import { getTaskDisplay, getTeamMemberStatus, shortTaskId } from '@/renderer/pages/team/efficiency/teamBoardState';
+import {
+  getTaskDisplay,
+  getTeamMemberStatus,
+  mergeBoardTask,
+  shortTaskId,
+} from '@/renderer/pages/team/efficiency/teamBoardState';
 import {
   formatTeamStatusSummary,
   formatTokenCount,
@@ -228,6 +233,28 @@ describe('team board execution states', () => {
     expect(getTaskDisplay(blockedTask, new Set(), work, 'active').bucket).toBe('blocked');
     expect(getTaskDisplay(task, new Set(), work, 'active').bucket).toBe('running');
     expect(getTaskDisplay(task, new Set(), { ...work, active_task_id: 'other' }, 'active').bucket).toBe('waiting');
+  });
+
+  it('keeps dated quota waits visible and preserves human approval priority', () => {
+    const capped = { ...work, state: 'blocked' as const, quota_retry_at_ms: Date.now() + 60_000 };
+    expect(getTeamMemberStatus(capped, 'ready', false, false)).toBe('quota');
+    expect(getTeamMemberStatus(capped, 'ready', true, false)).toBe('approval');
+    expect(getTaskDisplay(task, new Set(), capped, 'quota').state).toBe('quota');
+  });
+
+  it('marks a busy resource as waiting while a running holder stays active', () => {
+    expect(getTaskDisplay({ ...task, status: 'pending' }, new Set(), undefined, undefined, undefined, true).state).toBe(
+      'resource'
+    );
+    expect(getTaskDisplay(task, new Set(), work, 'active', undefined, true).bucket).toBe('running');
+  });
+
+  it('rejects an older task event and merges a fresh event exactly once', () => {
+    const rows = [{ ...task, updated_at: 2 }];
+    expect(mergeBoardTask(rows, task)).toBe(rows);
+    expect(mergeBoardTask(rows, { ...task, updated_at: 3, status: 'completed' })).toEqual([
+      { ...task, updated_at: 3, status: 'completed' },
+    ]);
   });
 
   it('disambiguates short task references when the suffix is shared', () => {

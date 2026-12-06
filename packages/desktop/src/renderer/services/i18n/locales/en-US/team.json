@@ -214,6 +214,14 @@
     "reset": "Reset"
   },
   "efficiency": {
+    "dispatchMetrics": "{{started}}/{{total}} assignments started · average wait {{seconds}} s · {{limits}} capacity incidents",
+    "needsYou": "Needs you",
+    "withLead": "With Lead",
+    "waitingStart": "Waiting to start",
+    "metrics": "Usage and performance",
+    "nextRetry": "Next retry {{time}}",
+    "stateMinutes": "{{minutes}} min in this state",
+    "heldBy": "Held by {{owner}}",
     "unknownDispatch": "Dispatch settings unavailable",
     "status": {
       "paused": "Dispatch paused",
@@ -231,6 +239,8 @@
     "allWakes": "All reasons",
     "unknownWorkers": "{{count}} unknown",
     "wakeSource": {
+      "task_assignment": "Task assignment",
+      "check_completed": "Check finished",
       "delivery_failure_notification": "Delivery retries exhausted",
       "mcp_send_message": "Team message",
       "recovery_drain": "Work recovery",
@@ -251,6 +261,8 @@
       "missing": "Missing"
     },
     "taskState": {
+      "quota": "Model limit",
+      "resource": "Waiting for resource",
       "approval": "Awaiting approval",
       "paused": "Paused",
       "assigned": "Assigned",
@@ -259,6 +271,7 @@
       "failed": "Last turn failed"
     },
     "memberState": {
+      "quota": "Model limit",
       "pending": "Pending",
       "starting": "Starting",
       "queued": "Queued",

@@ -97,6 +97,8 @@ export type TeamSlotBlockedReason = 'runtime_starting' | 'runtime_failed' | 'rem
 export type TeamMessageEnqueueStatus = 'accepted' | 'queued' | 'blocked_runtime_starting';
 
 export type ITeamSlotWork = {
+  quota_retry_at_ms?: number | null;
+  idle_since_ms?: number | null;
   slot_id: string;
   role: TeamRunTargetRole;
   state: TeamSlotWorkState;
@@ -416,6 +418,7 @@ export type TTeamTurnUsageRecord = {
 };
 
 export type TTeamUsageSummary = {
+  scheduling?: { assignments: number; started: number; total_start_delay_ms: number; quota_incidents: number };
   team_id: string;
   totals: TTeamUsageAggregate;
   by_member: TTeamMemberUsageSummary[];

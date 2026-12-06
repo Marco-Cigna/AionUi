@@ -191,8 +191,17 @@
     }
   },
   "efficiency": {
+    "dispatchMetrics": "{{started}}/{{total}} affectations démarrées · attente moyenne {{seconds}} s · {{limits}} limites atteintes",
+    "needsYou": "Votre intervention",
+    "withLead": "Avec le responsable",
+    "waitingStart": "En attente de démarrage",
+    "metrics": "Utilisation et performances",
+    "nextRetry": "Prochaine tentative à {{time}}",
+    "stateMinutes": "Dans cet état depuis {{minutes}} min",
+    "heldBy": "Utilisé par {{owner}}",
     "unknownDispatch": "Dispatch settings unavailable",
     "memberState": {
+      "quota": "Limite du modèle",
       "pending": "Pending",
       "starting": "Starting",
       "queued": "Queued",
@@ -207,6 +216,8 @@
       "dormant": "Asleep"
     },
     "taskState": {
+      "quota": "Limite du modèle",
+      "resource": "En attente de ressource",
       "approval": "Awaiting approval",
       "paused": "Paused",
       "assigned": "Assigned",
@@ -219,6 +230,8 @@
       "missing": "Missing"
     },
     "wakeSource": {
+      "task_assignment": "Attribution de tâche",
+      "check_completed": "Vérification terminée",
       "delivery_failure_notification": "Delivery retries exhausted",
       "mcp_send_message": "Team message",
       "recovery_drain": "Work recovery",

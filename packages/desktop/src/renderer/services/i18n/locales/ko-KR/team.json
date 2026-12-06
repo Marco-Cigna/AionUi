@@ -191,8 +191,17 @@
     }
   },
   "efficiency": {
+    "dispatchMetrics": "할당 {{total}}개 중 {{started}}개 시작 · 평균 대기 {{seconds}}초 · 한도 도달 {{limits}}건",
+    "needsYou": "사용자 확인 필요",
+    "withLead": "리더 확인 필요",
+    "waitingStart": "시작 대기",
+    "metrics": "사용량 및 성능",
+    "nextRetry": "다음 재시도 {{time}}",
+    "stateMinutes": "현재 상태 {{minutes}}분 경과",
+    "heldBy": "{{owner}} 사용 중",
     "unknownDispatch": "Dispatch settings unavailable",
     "memberState": {
+      "quota": "모델 사용 한도",
       "pending": "Pending",
       "starting": "Starting",
       "queued": "Queued",
@@ -207,6 +216,8 @@
       "dormant": "Asleep"
     },
     "taskState": {
+      "quota": "모델 사용 한도",
+      "resource": "리소스 대기",
       "approval": "Awaiting approval",
       "paused": "Paused",
       "assigned": "Assigned",
@@ -219,6 +230,8 @@
       "missing": "Missing"
     },
     "wakeSource": {
+      "task_assignment": "작업 할당",
+      "check_completed": "검사 종료",
       "delivery_failure_notification": "Delivery retries exhausted",
       "mcp_send_message": "Team message",
       "recovery_drain": "Work recovery",

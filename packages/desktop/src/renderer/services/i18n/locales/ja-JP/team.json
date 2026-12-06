@@ -191,8 +191,17 @@
     }
   },
   "efficiency": {
+    "dispatchMetrics": "開始済み {{started}}/{{total}} 件 · 平均待機 {{seconds}} 秒 · 利用制限 {{limits}} 件",
+    "needsYou": "対応が必要",
+    "withLead": "リーダーの対応待ち",
+    "waitingStart": "開始待ち",
+    "metrics": "使用量と性能",
+    "nextRetry": "次回の再試行 {{time}}",
+    "stateMinutes": "この状態が {{minutes}} 分継続",
+    "heldBy": "使用中：{{owner}}",
     "unknownDispatch": "Dispatch settings unavailable",
     "memberState": {
+      "quota": "モデルの利用上限",
       "pending": "Pending",
       "starting": "Starting",
       "queued": "Queued",
@@ -207,6 +216,8 @@
       "dormant": "Asleep"
     },
     "taskState": {
+      "quota": "モデルの利用上限",
+      "resource": "リソース待ち",
       "approval": "Awaiting approval",
       "paused": "Paused",
       "assigned": "Assigned",
@@ -219,6 +230,8 @@
       "missing": "Missing"
     },
     "wakeSource": {
+      "task_assignment": "タスクの割り当て",
+      "check_completed": "チェック終了",
       "delivery_failure_notification": "Delivery retries exhausted",
       "mcp_send_message": "Team message",
       "recovery_drain": "Work recovery",

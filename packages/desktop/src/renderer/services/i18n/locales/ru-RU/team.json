@@ -193,8 +193,17 @@
     }
   },
   "efficiency": {
+    "dispatchMetrics": "Начато {{started}}/{{total}} · среднее ожидание {{seconds}} с · ограничений {{limits}}",
+    "needsYou": "Требуется ваше участие",
+    "withLead": "Требуется лидер",
+    "waitingStart": "Ожидает запуска",
+    "metrics": "Расход и производительность",
+    "nextRetry": "Следующая попытка {{time}}",
+    "stateMinutes": "В этом состоянии {{minutes}} мин",
+    "heldBy": "Ресурс занят: {{owner}}",
     "unknownDispatch": "Dispatch settings unavailable",
     "memberState": {
+      "quota": "Лимит модели",
       "pending": "Pending",
       "starting": "Starting",
       "queued": "Queued",
@@ -209,6 +218,8 @@
       "dormant": "Asleep"
     },
     "taskState": {
+      "quota": "Лимит модели",
+      "resource": "Ожидание ресурса",
       "approval": "Awaiting approval",
       "paused": "Paused",
       "assigned": "Assigned",
@@ -221,6 +232,8 @@
       "missing": "Missing"
     },
     "wakeSource": {
+      "task_assignment": "Назначение задачи",
+      "check_completed": "Проверка завершена",
       "delivery_failure_notification": "Delivery retries exhausted",
       "mcp_send_message": "Team message",
       "recovery_drain": "Work recovery",

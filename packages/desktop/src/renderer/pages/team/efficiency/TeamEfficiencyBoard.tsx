@@ -6,7 +6,7 @@
 
 import { Alert, Button, Drawer, Message, Modal, Progress, Select, Spin, Tag, Tooltip } from '@arco-design/web-react';
 import { Lock, PauseOne, Play, Refresh, SettingTwo, Sleep } from '@icon-park/react';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import useSWR from 'swr';
 import type { ITeamRunAck, ITeamTaskItem, TeamAssistant, TTeam } from '@/common/types/team/teamTypes';
@@ -250,8 +250,17 @@ const TeamEfficiencyBoard: React.FC<Props> = ({
 }) => {
   const { t } = useTranslation();
   const [subView, setSubView] = useState<BoardSubView>('board');
+  const [workerFilter, setWorkerFilter] = useState<TeamMemberDisplayStatus | null>(null);
+  const [showDone, setShowDone] = useState(false);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const selectTask = (task: ITeamTaskItem) => setSelectedTaskId(task.id);
+  const setUsageVisible = efficiency.setUsageVisible;
+  useEffect(() => () => setUsageVisible(false), [setUsageVisible]);
   const [inspectWorker, setInspectWorker] = useState<TeamAssistant | null>(null);
 
   const visibleTasks = useMemo(() => efficiency.tasks.filter((task) => task.status !== 'deleted'), [efficiency.tasks]);
@@ -261,6 +270,15 @@ const TeamEfficiencyBoard: React.FC<Props> = ({
     [visibleTasks]
   );
 
+  const resourceOwners = useMemo(() => {
+    const result = new Map<string, string>();
+    for (const task of visibleTasks) {
+      if (task.status === 'in_progress' && task.exclusive_resource)
+        result.set(task.exclusive_resource.trim().toLowerCase(), task.owner ?? task.subject);
+    }
+    for (const lock of efficiency.locks) result.set(lock.resource.trim().toLowerCase(), lock.holder_slot_id);
+    return result;
+  }, [visibleTasks, efficiency.locks]);
   const taskDisplay = useMemo(() => {
     const usageByTask = new Map(efficiency.usage?.by_task.map((summary) => [summary.task_id, summary]));
     return new Map(
@@ -276,12 +294,13 @@ const TeamEfficiencyBoard: React.FC<Props> = ({
             completedIds,
             owner ? teamRunView.slotWorkBySlot[owner] : undefined,
             owner ? memberStatuses.get(owner) : undefined,
-            latestTurn
+            latestTurn,
+            Boolean(task.exclusive_resource && resourceOwners.has(task.exclusive_resource.trim().toLowerCase()))
           ),
         ] as const;
       })
     );
-  }, [completedIds, efficiency.usage, visibleTasks, memberStatuses, teamRunView.slotWorkBySlot]);
+  }, [resourceOwners, completedIds, efficiency.usage, visibleTasks, memberStatuses, teamRunView.slotWorkBySlot]);
   const selectedTask = visibleTasks.find((task) => task.id === selectedTaskId) ?? null;
 
   const columns = useMemo(() => {
@@ -445,159 +464,240 @@ const TeamEfficiencyBoard: React.FC<Props> = ({
             </div>
           </div>
 
-          <div className='mt-10px flex flex-wrap items-start gap-20px pt-8px border-t border-solid border-border-2'>
-            <div>
-              <div className='font-600 text-15px text-t-primary'>{formatTokenCount(totalTokens)}</div>
-              <div className='text-11px text-t-tertiary'>
-                {t('team.efficiency.kpi.tokensWithCache', { defaultValue: 'Team tokens incl. cache reads' })}
-              </div>
-            </div>
-            <div>
-              <div className='font-600 text-15px text-t-primary'>
-                {doneCount > 0 ? formatTokenCount(tokensPerTask) : '—'}
-              </div>
-              <div className='text-11px text-t-tertiary'>
-                {t('team.efficiency.kpi.teamAverage', { defaultValue: 'team average per completed task shown' })}
-              </div>
-            </div>
-            <div>
-              <div className='font-600 text-15px text-t-primary'>{totalLeadWakes}</div>
-              <div className='text-11px text-t-tertiary'>
-                {t('team.efficiency.kpi.leadWakes', { defaultValue: 'Lead wake-ups' })}
-              </div>
-              {leadWakesEntries.length > 0 ? (
-                <div className='mt-2px flex flex-wrap gap-4px'>
-                  {leadWakesEntries.slice(0, 3).map(([src, cnt]) => (
-                    <Tag key={src} size='small'>
-                      {t(`team.efficiency.wakeSource.${src}`, { defaultValue: src.replaceAll('_', ' ') })} · {cnt}
-                    </Tag>
-                  ))}
-                  {leadWakesEntries.length > 3 ? (
-                    <Tooltip
-                      content={leadWakesEntries.map(([source, count]) => (
-                        <div key={source}>
-                          {t(`team.efficiency.wakeSource.${source}`, { defaultValue: source.replaceAll('_', ' ') })} ·{' '}
-                          {count}
-                        </div>
-                      ))}
-                    >
-                      <Button size='mini' type='text'>
-                        {t('team.efficiency.allWakes', { defaultValue: 'All reasons' })}
-                      </Button>
-                    </Tooltip>
-                  ) : null}
-                </div>
-              ) : null}
-            </div>
-            <div>
-              <div className='font-600 text-15px text-t-primary'>
-                {workerCount.unknown === workerCount.total && workerCount.total > 0 ? '—' : workerCount.active}/
-                {workerCount.total}
-              </div>
-              <div className='text-11px text-t-tertiary'>
-                {t('team.efficiency.kpi.workersRunning', { defaultValue: 'workers running' })}
-                {workerCount.unknown > 0
-                  ? ` · ${t('team.efficiency.unknownWorkers', { count: workerCount.unknown, defaultValue: '{{count}} unknown' })}`
-                  : null}
-              </div>
-            </div>
+          <div className='flex flex-wrap gap-8px mt-8px' aria-live='polite'>
+            {(['approval', 'quota', 'failed', 'active', 'idle'] as const).map((status) => {
+              const count = assistants.filter((a) => memberStatuses.get(a.slot_id) === status).length;
+              return count || workerFilter === status ? (
+                <Button
+                  key={status}
+                  size='mini'
+                  type={workerFilter === status ? 'primary' : 'secondary'}
+                  aria-pressed={workerFilter === status}
+                  onClick={() => setWorkerFilter((current) => (current === status ? null : status))}
+                >
+                  {t(`team.efficiency.memberState.${status}`)} &middot; {count}
+                </Button>
+              ) : null;
+            })}
           </div>
+          {(['user', 'lead'] as const).map((owner) => {
+            const items = visibleTasks.filter((task) => {
+              const state = taskDisplay.get(task.id)?.state;
+              if (owner === 'user') return state === 'approval';
+              return (
+                state === 'failed' ||
+                state === 'quota' ||
+                (state === 'assigned' &&
+                  task.status === 'in_progress' &&
+                  task.owner &&
+                  memberStatuses.get(task.owner) === 'idle' &&
+                  now - task.updated_at >= 60_000)
+              );
+            });
+            return items.length ? (
+              <div key={owner} className='mt-6px flex flex-wrap items-center gap-6px'>
+                <span className='font-600 text-12px'>
+                  {t(owner === 'user' ? 'team.efficiency.needsYou' : 'team.efficiency.withLead')}
+                </span>
+                {items.map((task) => (
+                  <Button key={task.id} size='mini' onClick={() => selectTask(task)}>
+                    {task.subject}
+                  </Button>
+                ))}
+              </div>
+            ) : null;
+          })}
+          <details className='mt-8px' onToggle={(event) => efficiency.setUsageVisible(event.currentTarget.open)}>
+            <summary className='cursor-pointer text-12px text-t-secondary'>{t('team.efficiency.metrics')}</summary>
+            <div className='mt-10px flex flex-wrap items-start gap-20px pt-8px border-t border-solid border-border-2'>
+              <div>
+                <div className='font-600 text-15px text-t-primary'>
+                  {efficiency.usage ? formatTokenCount(totalTokens) : '...'}
+                </div>
+                <div className='text-11px text-t-tertiary'>
+                  {t('team.efficiency.kpi.tokensWithCache', { defaultValue: 'Team tokens incl. cache reads' })}
+                </div>
+              </div>
+              <div>
+                <div className='font-600 text-15px text-t-primary'>
+                  {doneCount > 0 ? formatTokenCount(tokensPerTask) : '—'}
+                </div>
+                <div className='text-11px text-t-tertiary'>
+                  {t('team.efficiency.kpi.teamAverage', { defaultValue: 'team average per completed task shown' })}
+                </div>
+              </div>
+              <div>
+                <div className='font-600 text-15px text-t-primary'>{totalLeadWakes}</div>
+                <div className='text-11px text-t-tertiary'>
+                  {t('team.efficiency.kpi.leadWakes', { defaultValue: 'Lead wake-ups' })}
+                </div>
+                {leadWakesEntries.length > 0 ? (
+                  <div className='mt-2px flex flex-wrap gap-4px'>
+                    {leadWakesEntries.slice(0, 3).map(([src, cnt]) => (
+                      <Tag key={src} size='small'>
+                        {t(`team.efficiency.wakeSource.${src}`, { defaultValue: src.replaceAll('_', ' ') })} · {cnt}
+                      </Tag>
+                    ))}
+                    {leadWakesEntries.length > 3 ? (
+                      <Tooltip
+                        content={leadWakesEntries.map(([source, count]) => (
+                          <div key={source}>
+                            {t(`team.efficiency.wakeSource.${source}`, { defaultValue: source.replaceAll('_', ' ') })} ·{' '}
+                            {count}
+                          </div>
+                        ))}
+                      >
+                        <Button size='mini' type='text'>
+                          {t('team.efficiency.allWakes', { defaultValue: 'All reasons' })}
+                        </Button>
+                      </Tooltip>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+              <div>
+                <div className='font-600 text-15px text-t-primary'>
+                  {workerCount.unknown === workerCount.total && workerCount.total > 0 ? '—' : workerCount.active}/
+                  {workerCount.total}
+                </div>
+                <div className='text-11px text-t-tertiary'>
+                  {t('team.efficiency.kpi.workersRunning', { defaultValue: 'workers running' })}
+                  {workerCount.unknown > 0
+                    ? ` · ${t('team.efficiency.unknownWorkers', { count: workerCount.unknown, defaultValue: '{{count}} unknown' })}`
+                    : null}
+                </div>
+              </div>
+            </div>
+            {efficiency.usage?.scheduling ? (
+              <div className='mt-6px text-12px text-t-secondary'>
+                {t('team.efficiency.dispatchMetrics', {
+                  started: efficiency.usage.scheduling.started,
+                  total: efficiency.usage.scheduling.assignments,
+                  seconds: efficiency.usage.scheduling.started
+                    ? Math.round(
+                        efficiency.usage.scheduling.total_start_delay_ms / efficiency.usage.scheduling.started / 1000
+                      )
+                    : '-',
+                  limits: efficiency.usage.scheduling.quota_incidents,
+                })}
+              </div>
+            ) : null}
+          </details>
         </div>
 
         {/* Live Slots Bar */}
         <div className='grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-8px'>
-          {assistants.map((assistant) => {
-            const isLead = assistant.role === 'leader';
-            const slotUsage = usageBySlot.get(assistant.slot_id);
-            const ctxSize = slotUsage?.latest_context_size ?? 0;
-            const ctxWin = slotUsage?.context_window ?? 200_000;
-            const ctxPct = ctxWin > 0 ? Math.min(100, Math.round((ctxSize / ctxWin) * 100)) : 0;
-            const activeTaskId = teamRunView.slotWorkBySlot[assistant.slot_id]?.active_task_id;
-            const activeTask =
-              visibleTasks.find((task) => task.id === activeTaskId) ??
-              visibleTasks.find((task) => task.status === 'in_progress' && task.owner === assistant.slot_id);
-            const status = memberStatuses.get(assistant.slot_id) ?? 'unknown';
-            const isDormant = status === 'dormant';
-            const canSleep = !isLead && status === 'idle' && !activeTask;
-            const modelLabel = [assistant.assistant_backend, assistant.model].filter(Boolean).join(' · ');
-            return (
-              <div
-                key={assistant.slot_id}
-                className={`min-w-0 rounded-8px border border-solid border-border-2 bg-bg-1 p-8px ${isDormant ? 'opacity-80' : ''}`}
-                style={{ borderLeftWidth: 4, borderLeftColor: colorOf(assistant.slot_id) }}
-              >
-                <div className='flex items-center justify-between gap-4px'>
-                  {isLead ? (
-                    <span className='font-600 text-13px text-t-primary'>{assistant.assistant_name}</span>
-                  ) : (
-                    <Tooltip content={assistant.assistant_name}>
-                      <Button
-                        type='text'
-                        size='mini'
-                        className='!px-0 min-w-0'
-                        onClick={() => setInspectWorker(assistant)}
-                      >
-                        <span className='font-600 text-13px text-t-primary truncate'>{assistant.assistant_name}</span>
-                      </Button>
-                    </Tooltip>
-                  )}
-                  <div className='flex items-center gap-4px'>
-                    <Tag
-                      size='small'
-                      color={
-                        status === 'active'
-                          ? 'green'
-                          : status === 'failed'
-                            ? 'red'
-                            : status === 'approval' || status === 'paused'
-                              ? 'orange'
-                              : 'gray'
-                      }
-                    >
-                      {t(`team.efficiency.memberState.${status}`, { defaultValue: status })}
-                    </Tag>
-                    {canSleep ? (
-                      <Tooltip content={t('team.efficiency.sleepWorker', { defaultValue: 'Sleep idle worker' })}>
+          {assistants
+            .filter((a) => !workerFilter || memberStatuses.get(a.slot_id) === workerFilter)
+            .map((assistant) => {
+              const isLead = assistant.role === 'leader';
+              const slotUsage = usageBySlot.get(assistant.slot_id);
+              const ctxSize = slotUsage?.latest_context_size ?? 0;
+              const ctxWin = slotUsage?.context_window ?? 200_000;
+              const ctxPct = ctxWin > 0 ? Math.min(100, Math.round((ctxSize / ctxWin) * 100)) : 0;
+              const activeTaskId = teamRunView.slotWorkBySlot[assistant.slot_id]?.active_task_id;
+              const activeTask =
+                visibleTasks.find((task) => task.id === activeTaskId) ??
+                visibleTasks.find((task) => task.status === 'in_progress' && task.owner === assistant.slot_id);
+              const status = memberStatuses.get(assistant.slot_id) ?? 'unknown';
+              const slot = teamRunView.slotWorkBySlot[assistant.slot_id];
+              const since =
+                status === 'idle' ? slot?.idle_since_ms : status === 'active' ? slot?.active_turn_started_at_ms : null;
+              const isDormant = status === 'dormant';
+              const canSleep = !isLead && status === 'idle' && !activeTask;
+              const modelLabel = [assistant.assistant_backend, assistant.model].filter(Boolean).join(' · ');
+              return (
+                <div
+                  key={assistant.slot_id}
+                  className={`min-w-0 rounded-8px border border-solid border-border-2 bg-bg-1 p-8px ${isDormant ? 'opacity-80' : ''}`}
+                  style={{ borderLeftWidth: 4, borderLeftColor: colorOf(assistant.slot_id) }}
+                >
+                  <div className='flex items-center justify-between gap-4px'>
+                    {isLead ? (
+                      <span className='font-600 text-13px text-t-primary'>{assistant.assistant_name}</span>
+                    ) : (
+                      <Tooltip content={assistant.assistant_name}>
                         <Button
                           type='text'
                           size='mini'
-                          aria-label={t('team.efficiency.sleepWorker', { defaultValue: 'Sleep idle worker' })}
-                          disabled={Boolean(efficiency.busyAction)}
-                          loading={efficiency.busyAction === `sleep:${assistant.slot_id}`}
-                          icon={<Sleep theme='outline' size='12' fill='currentColor' />}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void handleSleepWorker(assistant);
-                          }}
-                        />
+                          className='!px-0 min-w-0'
+                          onClick={() => setInspectWorker(assistant)}
+                        >
+                          <span className='font-600 text-13px text-t-primary truncate'>{assistant.assistant_name}</span>
+                        </Button>
                       </Tooltip>
+                    )}
+                    <div className='flex items-center gap-4px'>
+                      <Tag
+                        size='small'
+                        color={
+                          status === 'active'
+                            ? 'green'
+                            : status === 'failed'
+                              ? 'red'
+                              : status === 'approval' || status === 'paused'
+                                ? 'orange'
+                                : 'gray'
+                        }
+                      >
+                        {t(`team.efficiency.memberState.${status}`, { defaultValue: status })}
+                      </Tag>
+                      {canSleep ? (
+                        <Tooltip content={t('team.efficiency.sleepWorker', { defaultValue: 'Sleep idle worker' })}>
+                          <Button
+                            type='text'
+                            size='mini'
+                            aria-label={t('team.efficiency.sleepWorker', { defaultValue: 'Sleep idle worker' })}
+                            disabled={Boolean(efficiency.busyAction)}
+                            loading={efficiency.busyAction === `sleep:${assistant.slot_id}`}
+                            icon={<Sleep theme='outline' size='12' fill='currentColor' />}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void handleSleepWorker(assistant);
+                            }}
+                          />
+                        </Tooltip>
+                      ) : null}
+                    </div>
+                  </div>
+                  <div className='mt-2px text-11px text-t-secondary break-words' title={modelLabel}>
+                    {modelLabel}
+                  </div>
+                  {status === 'quota' && slot?.quota_retry_at_ms ? (
+                    <div className='text-11px text-t-secondary'>
+                      {t('team.efficiency.nextRetry', {
+                        time: new Date(slot.quota_retry_at_ms).toLocaleString(),
+                      })}
+                    </div>
+                  ) : since ? (
+                    <div className='text-11px text-t-secondary'>
+                      {t('team.efficiency.stateMinutes', { minutes: Math.max(0, Math.floor((now - since) / 60_000)) })}
+                    </div>
+                  ) : null}
+                  {activeTask && status === 'queued' && !activeTaskId ? (
+                    <div className='text-11px text-t-secondary'>{t('team.efficiency.waitingStart')}</div>
+                  ) : null}
+                  {activeTask ? (
+                    <Button
+                      type='text'
+                      size='mini'
+                      className='!px-0 !h-auto !whitespace-normal text-start'
+                      onClick={() => selectTask(activeTask)}
+                    >
+                      <span className='break-words text-11px text-t-secondary'>{activeTask.subject}</span>
+                    </Button>
+                  ) : null}
+                  <div className='mt-6px flex items-center gap-6px'>
+                    {slotUsage?.context_window ? (
+                      <Progress percent={ctxPct} size='mini' showText={false} className='flex-1' />
                     ) : null}
+                    <span className='text-10px text-t-tertiary whitespace-nowrap'>
+                      {slotUsage?.latest_context_size != null ? `${formatTokenCount(ctxSize)} ctx` : '—'}
+                    </span>
                   </div>
                 </div>
-                <div className='mt-2px text-11px text-t-secondary break-words' title={modelLabel}>
-                  {modelLabel}
-                </div>
-                {activeTask ? (
-                  <Button
-                    type='text'
-                    size='mini'
-                    className='!px-0 !h-auto !whitespace-normal text-start'
-                    onClick={() => selectTask(activeTask)}
-                  >
-                    <span className='break-words text-11px text-t-secondary'>{activeTask.subject}</span>
-                  </Button>
-                ) : null}
-                <div className='mt-6px flex items-center gap-6px'>
-                  {slotUsage?.context_window ? (
-                    <Progress percent={ctxPct} size='mini' showText={false} className='flex-1' />
-                  ) : null}
-                  <span className='text-10px text-t-tertiary whitespace-nowrap'>
-                    {slotUsage?.latest_context_size != null ? `${formatTokenCount(ctxSize)} ctx` : '—'}
-                  </span>
-                </div>
-              </div>
-            );
-          })}
+              );
+            })}
         </div>
 
         {/* Resource Locks Strip */}
@@ -682,11 +782,22 @@ const TeamEfficiencyBoard: React.FC<Props> = ({
               return (
                 <div key={col.key} className='rounded-10px bg-fill-2 p-8px min-h-180px'>
                   <div className='mb-8px flex items-center justify-between px-4px text-11px font-600 uppercase tracking-wider text-t-secondary'>
-                    <span>{col.label}</span>
+                    {col.key === 'done' ? (
+                      <Button
+                        type='text'
+                        size='mini'
+                        aria-expanded={showDone}
+                        onClick={() => setShowDone((open) => !open)}
+                      >
+                        {col.label}
+                      </Button>
+                    ) : (
+                      <span>{col.label}</span>
+                    )}
                     <span>{items.length}</span>
                   </div>
                   <div className='flex flex-col gap-6px'>
-                    {items.map((task) => {
+                    {(col.key === 'done' && !showDone ? [] : items).map((task) => {
                       const ownerName = task.owner
                         ? (assistants.find((a) => a.slot_id === task.owner)?.assistant_name ?? task.owner)
                         : undefined;
@@ -725,6 +836,17 @@ const TeamEfficiencyBoard: React.FC<Props> = ({
                               </Tag>
                             ) : null}
                           </span>
+                          {taskDisplay.get(task.id)?.state === 'resource' && task.exclusive_resource ? (
+                            <span className='block mt-4px text-11px text-t-secondary'>
+                              {t('team.efficiency.heldBy', {
+                                owner:
+                                  assistants.find(
+                                    (a) =>
+                                      a.slot_id === resourceOwners.get(task.exclusive_resource!.trim().toLowerCase())
+                                  )?.assistant_name ?? resourceOwners.get(task.exclusive_resource.trim().toLowerCase()),
+                              })}
+                            </span>
+                          ) : null}
                           {ownerName ? (
                             <span className='block mt-4px text-11px text-t-secondary truncate'>{ownerName}</span>
                           ) : null}
@@ -774,7 +896,8 @@ const TeamEfficiencyBoard: React.FC<Props> = ({
             <Button
               type='text'
               size='mini'
-              onClick={() =>
+              onClick={async () => {
+                const usage = await efficiency.loadUsage().catch(() => efficiency.usage);
                 Modal.info({
                   title: t('team.efficiency.statusTitle', { defaultValue: 'Team Status (0 tokens)' }),
                   content: (
@@ -785,13 +908,13 @@ const TeamEfficiencyBoard: React.FC<Props> = ({
                         statuses: memberStatuses,
                         runningTasks: columns.running.length,
                         tasks: visibleTasks,
-                        usage: efficiency.usage,
+                        usage,
                         settings: efficiency.settings,
                       })}
                     </pre>
                   ),
-                })
-              }
+                });
+              }}
             >
               /status
             </Button>

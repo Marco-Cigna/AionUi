@@ -9,6 +9,7 @@ import type {
 
 export type TeamMemberDisplayStatus =
   | TeammateStatus
+  | 'quota'
   | 'starting'
   | 'queued'
   | 'paused'
@@ -25,6 +26,7 @@ export function getTeamMemberStatus(
 ): TeamMemberDisplayStatus {
   if (sessionStopped || work?.blocked_reason === 'session_stopped') return 'stopped';
   if (hasApproval) return 'approval';
+  if (work?.quota_retry_at_ms && work.quota_retry_at_ms > Date.now()) return 'quota';
   if (work?.state === 'running') return 'active';
   if (work?.state === 'paused') return 'paused';
   if (runtime === 'failed' || work?.blocked_reason === 'runtime_failed') return 'failed';
@@ -56,14 +58,19 @@ export function getTaskDisplay(
   completedIds: ReadonlySet<string>,
   work?: ITeamSlotWork,
   memberStatus?: TeamMemberDisplayStatus,
-  latestTurn?: TTeamTurnUsageRecord
-): { bucket: TaskBucket; state?: 'approval' | 'paused' | 'assigned' | 'queued' | 'starting' | 'failed' } {
+  latestTurn?: TTeamTurnUsageRecord,
+  resourceHeld = false
+): {
+  bucket: TaskBucket;
+  state?: 'quota' | 'resource' | 'approval' | 'paused' | 'assigned' | 'queued' | 'starting' | 'failed';
+} {
   if (task.status === 'completed') return { bucket: 'done' };
   const blocked = task.unresolved_dependencies
     ? Object.keys(task.unresolved_dependencies).length > 0
     : task.blocked_by.some((id) => !completedIds.has(id));
   if (blocked) return { bucket: 'blocked' };
   if (task.status === 'in_progress') {
+    if (memberStatus === 'quota') return { bucket: 'waiting', state: 'quota' };
     if (work?.active_task_id === task.id) {
       if (memberStatus === 'approval') return { bucket: 'waiting', state: 'approval' };
       if (memberStatus === 'active') return { bucket: 'running' };
@@ -75,8 +82,18 @@ export function getTaskDisplay(
     if (latestTurn?.status === 'failed' && work?.state !== 'running') return { bucket: 'waiting', state: 'failed' };
     return { bucket: 'waiting', state: 'assigned' };
   }
+  if (resourceHeld) return { bucket: 'waiting', state: 'resource' };
   if (task.owner) return { bucket: 'waiting', state: 'assigned' };
   return { bucket: task.kind === 'review' ? 'review' : 'ready' };
+}
+
+/** Apply a full websocket row to the bounded, newest-first task page. */
+export function mergeBoardTask(rows: ITeamTaskItem[], task: ITeamTaskItem): ITeamTaskItem[] {
+  const prior = rows.find((row) => row.id === task.id);
+  if (prior && prior.updated_at > task.updated_at) return rows;
+  return [task, ...rows.filter((row) => row.id !== task.id)]
+    .sort((a, b) => b.created_at - a.created_at || b.id.localeCompare(a.id))
+    .slice(0, 500);
 }
 
 export function shortTaskId(id: string, knownIds: Iterable<string>): string {
