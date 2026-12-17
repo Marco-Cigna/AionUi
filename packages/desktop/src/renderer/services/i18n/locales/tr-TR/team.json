@@ -1,4 +1,14 @@
 {
+  "operations": {
+    "live": "Canlı",
+    "last": "Son etkinlik",
+    "check": "Arka plan denetimi",
+    "tool": "Araç çağrısı",
+    "updated": "Güncellendi",
+    "error": "Yenilenemedi",
+    "empty": "Etkin oturum yok",
+    "waiting": "Lider bekleniyor"
+  },
   "sider": {
     "title": "Teams",
     "createTeam": "New Team",
@@ -188,7 +198,9 @@
       "message": "Mesaj",
       "idle_notification": "Boşta bildirimi",
       "shutdown_request": "Kapatma isteği"
-    }
+    },
+    "prereqsDone": "{{total}} ön koşuldan {{done}} tanesi tamamlandı",
+    "openTasks": "Açık görevler"
   },
   "efficiency": {
     "dispatchMetrics": "{{started}}/{{total}} görev başladı · ortalama bekleme {{seconds}} sn · {{limits}} kapasite olayı",
@@ -201,6 +213,9 @@
     "heldBy": "{{owner}} kullanıyor",
     "unknownDispatch": "Dispatch settings unavailable",
     "memberState": {
+      "testing": "Testler çalışıyor",
+      "checking": "Kontroller çalışıyor",
+      "resource": "Kaynak bekleniyor",
       "blocked": "Engellendi",
       "quota": "Model sınırı",
       "pending": "Pending",
@@ -214,9 +229,16 @@
       "active": "Running",
       "completed": "Completed",
       "failed": "Failed",
-      "dormant": "Asleep"
+      "dormant": "Asleep",
+      "stalled": "Takıldı"
     },
     "taskState": {
+      "verifying": "Anlık görüntü doğrulanıyor",
+      "verified": "Doğrulandı",
+      "repair": "Düzeltme sırada",
+      "escalated": "Lider incelemesi gerekiyor",
+      "testing": "Testler çalışıyor",
+      "checking": "Kontroller çalışıyor",
       "quota": "Model sınırı",
       "resource": "Kaynak bekleniyor",
       "approval": "Awaiting approval",
@@ -224,7 +246,8 @@
       "assigned": "Assigned",
       "queued": "Queued",
       "starting": "Starting",
-      "failed": "Last turn failed"
+      "failed": "Last turn failed",
+      "stalled": "Takıldı"
     },
     "dependency": {
       "deleted": "Deleted",
@@ -275,6 +298,35 @@
       "retryPrompt": "Check task {{id}} and propose a retry or reassignment. Preserve any pending approval.",
       "askRecovery": "Ask Lead about recovery",
       "taskUnavailable": "This task is no longer available on the board."
+    },
+    "needsLead": "Lideri bekliyor",
+    "usageBtn": "Kullanım",
+    "elapsedMinutes": "{{minutes}} dk",
+    "elapsedHours": "{{hours}} sa {{minutes}} dk",
+    "elapsedDays": "{{days}} gün",
+    "lockTooltip": "{{resource}} kilidini tutuyor",
+    "lockIdleTooltip": "Boştayken {{resource}} kilidini tutuyor",
+    "viewWorkerSession": "Oturumu görüntülemek için tıklayın",
+    "contextUsage": "Bağlam: {{used}} / {{total}} kullanıldı",
+    "waitingOn": "{{ids}} bekleniyor",
+    "openPrerequisites": "{{total}} ön koşuldan {{open}} tanesi hâlâ açık",
+    "showAllDone": "Tümünü göster ({{count}})",
+    "showLatestDone": "Yalnızca en yenileri göster",
+    "statusTooltip": "Ekip durumu (token harcamaz)",
+    "subview": {
+      "label": "Görünüm"
+    },
+    "graph": {
+      "folded": "Tamamlanan {{count}} ön koşul",
+      "expandFold": "Göster",
+      "legend": "Açıklama",
+      "openEdge": "Ön koşul hâlâ açık",
+      "hiddenFinished": "{{count}} tamamlanan gizlendi",
+      "hideFinished": "Tamamlananları gizle",
+      "showAll": "Tümünü göster",
+      "empty": "Açık görev yok.",
+      "noLinks": "Bu görevlerin hiçbiri birbirine bağlı değil.",
+      "independent": "Bağımsız görevler"
     }
   }
 }

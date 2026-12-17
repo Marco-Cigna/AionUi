@@ -212,6 +212,37 @@ describe('TeamPage teammate warmup wiring', () => {
     localStorage.clear();
   });
 
+  it.each([
+    [1, 1],
+    [2, 2],
+    [4, 2],
+    [6, 3],
+    [8, 4],
+  ])('keeps %i chats in a responsive grid capped at %i columns', async (count, columns) => {
+    ensureSessionMock.mockResolvedValue(undefined);
+    const group = team();
+    const [lead, worker] = group.assistants;
+    group.assistants = [
+      lead,
+      ...Array.from({ length: count - 1 }, (_, index) => ({
+        ...worker,
+        slot_id: 'slot-' + index,
+        conversation_id: 'conv-' + index,
+        assistant_name: 'Member ' + index,
+      })),
+    ];
+    render(
+      <MemoryRouter>
+        <TeamPage team={group} />
+      </MemoryRouter>
+    );
+
+    const grid = await screen.findByTestId('team-chat-grid');
+    expect(grid.children).toHaveLength(count);
+    expect(grid.firstElementChild).toHaveAttribute('data-role', 'leader');
+    expect(grid.style.gridTemplateColumns).toContain('100% / ' + columns + ' - 1px');
+  });
+
   it('withholds the trigger while the team is warming (isWarmingUp)', async () => {
     ensureSessionMock.mockReturnValue(new Promise<void>(() => {})); // never resolves -> stays 'warming'
 

@@ -1,4 +1,14 @@
 {
+  "operations": {
+    "live": "实时",
+    "last": "最后活动",
+    "check": "后台检查",
+    "tool": "工具调用",
+    "updated": "更新时间",
+    "error": "无法刷新",
+    "empty": "没有活动会话",
+    "waiting": "等待负责人"
+  },
   "sider": {
     "title": "团队",
     "createTeam": "新建团队",
@@ -188,7 +198,9 @@
       "message": "消息",
       "idle_notification": "空闲通知",
       "shutdown_request": "关闭请求"
-    }
+    },
+    "prereqsDone": "{{total}} 个前置任务已完成 {{done}} 个",
+    "openTasks": "未完成任务"
   },
   "efficiency": {
     "dispatchMetrics": "已开始 {{started}}/{{total}} 项任务 · 平均等待 {{seconds}} 秒 · {{limits}} 次限额事件",
@@ -201,6 +213,9 @@
     "heldBy": "由 {{owner}} 占用",
     "unknownDispatch": "Dispatch settings unavailable",
     "memberState": {
+      "testing": "正在运行测试",
+      "checking": "正在运行检查",
+      "resource": "等待资源",
       "blocked": "受阻",
       "quota": "模型限额",
       "pending": "Pending",
@@ -214,9 +229,16 @@
       "active": "Running",
       "completed": "Completed",
       "failed": "Failed",
-      "dormant": "Asleep"
+      "dormant": "Asleep",
+      "stalled": "停滞"
     },
     "taskState": {
+      "verifying": "正在验证快照",
+      "verified": "已验证",
+      "repair": "修复已排队",
+      "escalated": "需要负责人审核",
+      "testing": "正在运行测试",
+      "checking": "正在运行检查",
       "quota": "模型限额",
       "resource": "等待资源",
       "approval": "Awaiting approval",
@@ -224,7 +246,8 @@
       "assigned": "Assigned",
       "queued": "Queued",
       "starting": "Starting",
-      "failed": "Last turn failed"
+      "failed": "Last turn failed",
+      "stalled": "停滞"
     },
     "dependency": {
       "deleted": "Deleted",
@@ -275,6 +298,35 @@
       "retryPrompt": "Check task {{id}} and propose a retry or reassignment. Preserve any pending approval.",
       "askRecovery": "Ask Lead about recovery",
       "taskUnavailable": "This task is no longer available on the board."
+    },
+    "needsLead": "需要组长处理",
+    "usageBtn": "用量",
+    "elapsedMinutes": "{{minutes}} 分钟",
+    "elapsedHours": "{{hours}} 小时 {{minutes}} 分钟",
+    "elapsedDays": "{{days}} 天",
+    "lockTooltip": "持有 {{resource}} 锁",
+    "lockIdleTooltip": "空闲时仍持有 {{resource}} 锁",
+    "viewWorkerSession": "点击查看会话",
+    "contextUsage": "已用上下文 {{used}} / {{total}}",
+    "waitingOn": "等待 {{ids}}",
+    "openPrerequisites": "{{total}} 个前置任务中仍有 {{open}} 个未完成",
+    "showAllDone": "显示全部（{{count}}）",
+    "showLatestDone": "仅显示最新",
+    "statusTooltip": "团队状态（不消耗 token）",
+    "subview": {
+      "label": "视图"
+    },
+    "graph": {
+      "folded": "{{count}} 个已完成的前置任务",
+      "expandFold": "展开",
+      "legend": "图例",
+      "openEdge": "前置任务未完成",
+      "hiddenFinished": "已隐藏 {{count}} 个已完成任务",
+      "hideFinished": "隐藏已完成",
+      "showAll": "显示全部",
+      "empty": "没有未完成的任务。",
+      "noLinks": "这些任务之间没有依赖关系。",
+      "independent": "独立任务"
     }
   }
 }

@@ -123,6 +123,30 @@ describe('ActivityBoardLayout', () => {
   });
 });
 
+describe('ActivityBoardLayout open tasks', () => {
+  it('pins an open task above newer messages in its lane', () => {
+    const newerMessage: ActivityItem = {
+      kind: 'message',
+      id: 'm9',
+      laneSlotId: 'a1',
+      createdAt: 9000,
+      message: message({ id: 'm9', created_at: 9000 }),
+    };
+    render(<ActivityBoardLayout items={[newerMessage, ...items]} lanes={lanes} identity={identity} />);
+    const pinned = screen.getByTestId('activity-pinned-tasks');
+    expect(within(pinned).getByTestId('activity-task-card')).toBeInTheDocument();
+    expect(within(pinned).queryByTestId('activity-message-card')).toBeNull();
+  });
+
+  it('renders no pinned section when the lane has no open tasks', () => {
+    const finished: ActivityItem[] = [
+      { kind: 'task', id: 'tk2', laneSlotId: 'a1', createdAt: 1, task: task({ id: 'tk2', status: 'completed' }) },
+    ];
+    render(<ActivityBoardLayout items={finished} lanes={lanes} identity={identity} />);
+    expect(screen.queryByTestId('activity-pinned-tasks')).toBeNull();
+  });
+});
+
 describe('ActivityBoardLayout pagination sentinel', () => {
   it('scrolling a non-empty column to the bottom triggers onLoadMore once', () => {
     const onLoadMore = vi.fn();

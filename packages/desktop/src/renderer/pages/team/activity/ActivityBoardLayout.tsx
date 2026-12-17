@@ -7,7 +7,7 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { Spin } from '@arco-design/web-react';
 import { useTranslation } from 'react-i18next';
-import type { ActivityItem, ActivityLane } from './activityTypes';
+import { pinOpenTasks, type ActivityItem, type ActivityLane } from './activityTypes';
 import type { ActivityIdentityResolver } from './MessageCard';
 import MessageCard from './MessageCard';
 import TaskCard from './TaskCard';
@@ -51,13 +51,21 @@ const BoardColumn: React.FC<{
   isLoadingMore: boolean;
   onLoadMore?: () => void;
   emptyLabel: string;
-}> = ({ lane, laneItems, identity, hasMore, isLoadingMore, onLoadMore, emptyLabel }) => {
+  openTasksLabel: string;
+}> = ({ lane, laneItems, identity, hasMore, isLoadingMore, onLoadMore, emptyLabel, openTasksLabel }) => {
   const scrollRef = useRef<HTMLDivElement>(null);
   const showSentinel = hasMore && laneItems.length > 0 && !!onLoadMore;
+  const { pinned, rest } = useMemo(() => pinOpenTasks(laneItems), [laneItems]);
+  const renderItem = (item: ActivityItem) =>
+    item.kind === 'message' ? (
+      <MessageCard key={item.id} message={item.message} identity={identity} />
+    ) : (
+      <TaskCard key={item.id} task={item.task} identity={identity} />
+    );
 
   return (
     <div
-      className='flex flex-col shrink-0 w-288px h-full rounded-8px bg-2 border border-solid border-[color:var(--border-base)]'
+      className='box-border flex flex-col flex-[1_0_240px] min-w-240px max-w-[360px] h-full rounded-8px bg-2 border border-solid border-[color:var(--border-base)]'
       data-testid='activity-board-column'
       data-lane-id={lane.slotId}
     >
@@ -89,13 +97,18 @@ const BoardColumn: React.FC<{
           <div className='text-12px text-[color:var(--color-text-3)] text-center py-12px'>{emptyLabel}</div>
         ) : (
           <>
-            {laneItems.map((item) =>
-              item.kind === 'message' ? (
-                <MessageCard key={item.id} message={item.message} identity={identity} />
-              ) : (
-                <TaskCard key={item.id} task={item.task} identity={identity} />
-              )
-            )}
+            {pinned.length > 0 ? (
+              <div className='flex flex-col gap-8px' data-testid='activity-pinned-tasks'>
+                <div className='text-11px font-600 uppercase tracking-wider text-[color:var(--color-text-2)]'>
+                  {openTasksLabel} · {pinned.length}
+                </div>
+                {pinned.map(renderItem)}
+                {rest.length > 0 ? (
+                  <div className='shrink-0 border-t border-solid border-[color:var(--border-base)]' />
+                ) : null}
+              </div>
+            ) : null}
+            {rest.map(renderItem)}
             {showSentinel && <LoadMoreSentinel rootRef={scrollRef} onLoadMore={onLoadMore!} />}
             {isLoadingMore && (
               <div className='flex items-center justify-center py-8px'>
@@ -139,9 +152,10 @@ const ActivityBoardLayout: React.FC<Props> = ({
   if (lanes.length === 0) return null;
 
   const emptyLabel = t('team.activity.empty', { defaultValue: 'No activity yet' });
+  const openTasksLabel = t('team.activity.openTasks', { defaultValue: 'Open tasks' });
 
   return (
-    <div className='flex h-full gap-8px overflow-auto p-8px' data-testid='activity-board'>
+    <div className='box-border flex h-full gap-8px overflow-auto p-8px' data-testid='activity-board'>
       {lanes.map((lane) => (
         <BoardColumn
           key={lane.slotId}
@@ -152,6 +166,7 @@ const ActivityBoardLayout: React.FC<Props> = ({
           isLoadingMore={isLoadingMore}
           onLoadMore={onLoadMore}
           emptyLabel={emptyLabel}
+          openTasksLabel={openTasksLabel}
         />
       ))}
     </div>

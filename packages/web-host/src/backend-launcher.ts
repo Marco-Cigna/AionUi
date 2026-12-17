@@ -228,6 +228,7 @@ export function buildSpawnEnv(dirs?: BackendDirConfig): NodeJS.ProcessEnv {
   // build/Release only, and node-gyp-build skips that directory for any
   // non-empty value, aborting the agent before the ACP handshake (#4070).
   const { PREBUILDS_ONLY: _prebuildsOnly, ...parentEnv } = process.env;
+  if (process.platform === 'win32') parentEnv.AIONCORE_DESKTOP_CONTROL = 'stdin-v1';
   if (!dirs) return parentEnv;
   return {
     ...parentEnv,
@@ -698,7 +699,12 @@ export class BackendLifecycleManager {
       throw makeStartupError('spawn', 'aioncore process spawn threw before startup', error);
     }
 
-    this.childProcess.stdin?.end();
+    if (process.platform === 'win32' && this.childProcess.stdin?.writable) {
+      // A backend that exits during the write can close its pipe first.
+      this.childProcess.stdin.on('error', (error) => console.warn('[aioncore] control pipe closed', error.message));
+    } else {
+      this.childProcess.stdin?.end();
+    }
 
     backendPid = this.childProcess.pid;
     const pid = backendPid;
@@ -907,15 +913,29 @@ export class BackendLifecycleManager {
     this._status = 'stopped';
     const dataDir = this._lastDbPath;
 
-    const gracefulKill = killBackendProcessTree(childProcess, 'SIGTERM');
     await new Promise<void>((resolve) => {
+      if (childProcess.exitCode != null || childProcess.signalCode != null) {
+        resolve();
+        return;
+      }
+      let gracefulKill = Promise.resolve();
       const timeout = setTimeout(() => {
+        console.warn('[aioncore] shutdown exceeded 5s, stopping process tree');
         void killBackendProcessTree(childProcess, 'SIGKILL').finally(resolve);
       }, 5000);
-      childProcess.on('exit', () => {
+      childProcess.once('exit', () => {
         clearTimeout(timeout);
         void gracefulKill.finally(resolve);
       });
+      if (process.platform === 'win32' && childProcess.stdin?.writable) {
+        try {
+          childProcess.stdin.end('AIONCORE_SHUTDOWN\n');
+          return;
+        } catch {
+          // The pipe may already be closed during a startup failure.
+        }
+      }
+      gracefulKill = killBackendProcessTree(childProcess, 'SIGTERM');
     });
     await cleanupRegisteredAgentProcesses(dataDir);
     this.childProcess = null;

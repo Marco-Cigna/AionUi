@@ -35,7 +35,7 @@ export const TEAM_PRESETS: TeamPresetDefinition[] = [
     defaultMaxWorkers: 1,
     leadOnlyChat: true,
     slots: [
-      { role: 'leader', label: 'Lead', preferredBackends: ['claude', 'codex', 'gemini'] },
+      { role: 'leader', label: 'Lead', preferredBackends: ['claude', 'codex', 'antigravity'] },
       { role: 'teammate', label: 'Reviewer', preferredBackends: ['codex', 'claude', 'gemini'] },
     ],
   },
@@ -48,7 +48,7 @@ export const TEAM_PRESETS: TeamPresetDefinition[] = [
     defaultMaxWorkers: 2,
     leadOnlyChat: true,
     slots: [
-      { role: 'leader', label: 'Lead', preferredBackends: ['claude', 'codex', 'gemini'] },
+      { role: 'leader', label: 'Lead', preferredBackends: ['claude', 'codex', 'antigravity'] },
       { role: 'teammate', label: 'Worker-1', preferredBackends: ['claude', 'codex', 'gemini'] },
       { role: 'teammate', label: 'Worker-2', preferredBackends: ['claude', 'codex', 'gemini'] },
       { role: 'teammate', label: 'Reviewer', preferredBackends: ['codex', 'claude', 'gemini'] },
@@ -63,7 +63,7 @@ export const TEAM_PRESETS: TeamPresetDefinition[] = [
     defaultMaxWorkers: 4,
     leadOnlyChat: true,
     slots: [
-      { role: 'leader', label: 'Lead', preferredBackends: ['claude', 'codex', 'gemini'] },
+      { role: 'leader', label: 'Lead', preferredBackends: ['claude', 'codex', 'antigravity'] },
       { role: 'teammate', label: 'Worker-1', preferredBackends: ['claude', 'codex'] },
       { role: 'teammate', label: 'Worker-2', preferredBackends: ['claude', 'codex'] },
       { role: 'teammate', label: 'Worker-3', preferredBackends: ['claude', 'codex'] },
@@ -201,8 +201,30 @@ export function normalizeEfficiencySettings(
   raw: Partial<TTeamEfficiencySettings> | null | undefined
 ): TTeamEfficiencySettings {
   const merged: TTeamEfficiencySettings = { ...DEFAULT_EFFICIENCY_SETTINGS, ...raw };
+  // Older teams may still have a Gemini CLI fallback and a CLI-specific model.
+  if (merged.fallback_lead_backend?.trim().toLowerCase() === 'gemini') {
+    merged.fallback_lead_backend = null;
+    merged.fallback_lead_model = null;
+  }
   return {
     ...merged,
     role_templates: Array.isArray(merged.role_templates) ? merged.role_templates : [],
   };
+}
+
+/**
+ * Where to move the Lead when its provider nears its plan limit. A configured fallback model
+ * belongs to the configured fallback provider only: without one, the model is left out so the
+ * backend picks the new provider's default instead of pairing, say, a Claude model with Codex.
+ */
+export function suggestLeadFallback(
+  currentProvider: 'claude' | 'codex',
+  settings: Pick<TTeamEfficiencySettings, 'fallback_lead_backend' | 'fallback_lead_model'>
+): { backend: string; model?: string } {
+  const configuredBackend = settings.fallback_lead_backend?.trim();
+  if (!configuredBackend || configuredBackend.toLowerCase() === 'gemini') {
+    return { backend: currentProvider === 'claude' ? 'codex' : 'claude' };
+  }
+  const model = settings.fallback_lead_model?.trim();
+  return model ? { backend: configuredBackend, model } : { backend: configuredBackend };
 }

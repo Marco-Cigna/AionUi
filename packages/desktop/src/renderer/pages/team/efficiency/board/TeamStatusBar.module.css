@@ -1,0 +1,113 @@
+.bar {
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 1px solid var(--color-border-2);
+  border-radius: 10px;
+  background: var(--color-bg-1);
+}
+
+.progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--color-text-2);
+  white-space: nowrap;
+}
+
+.progressTrack {
+  width: 60px;
+}
+
+.progressCount {
+  font-weight: 600;
+  color: var(--color-text-1);
+}
+
+.divider {
+  width: 1px;
+  height: 16px;
+  background: var(--color-border-2);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.queueList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 360px;
+  max-height: 320px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.queueRow {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.queueRow:hover {
+  background: var(--color-fill-2);
+}
+
+.queueRow:focus-visible {
+  outline: 2px solid rgb(var(--primary-6));
+  outline-offset: 1px;
+}
+
+.queueTitle {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  color: var(--color-text-1);
+  word-break: break-word;
+}
+
+.queueMeta {
+  font-size: 11px;
+  color: var(--color-text-2);
+}
+
+.usage {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(140px, 1fr));
+  gap: 12px 20px;
+  max-width: 380px;
+}
+
+.usageValue {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-text-1);
+}
+
+.usageLabel {
+  font-size: 11px;
+  color: var(--color-text-2);
+}
+
+.usageFootnote {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  color: var(--color-text-2);
+}

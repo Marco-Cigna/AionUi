@@ -6,6 +6,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { EventEmitter } from 'node:events';
+import { PassThrough } from 'node:stream';
 import type { ChildProcess } from 'node:child_process';
 import type { Socket } from 'node:net';
 
@@ -1160,6 +1161,32 @@ describe('BackendLifecycleManager.stop', () => {
     killSpy.mockRestore();
     platformSpy.mockRestore();
   }, 7_000);
+
+  it('requests Windows shutdown over the private pipe and waits for exit before cleanup', async () => {
+    const platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32');
+    const child = makeFakeChild();
+    const pipe = new PassThrough();
+    Object.defineProperty(child, 'stdin', { value: pipe });
+    vi.mocked(spawn).mockReturnValueOnce(child);
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('ok'));
+    try {
+      const mgr = new BackendLifecycleManager(APP_META, () => '/x');
+      const start = mgr.start('/db');
+      await Promise.resolve();
+      emitListening(child, 22224);
+      await start;
+      const stop = mgr.stop();
+      expect(pipe.read().toString()).toBe('AIONCORE_SHUTDOWN\n');
+      expect(cleanupRegisteredAgentProcesses).not.toHaveBeenCalledWith('/db');
+      child.emit('exit', 0);
+      await stop;
+      expect(spawn).toHaveBeenCalledTimes(1);
+      expect(cleanupRegisteredAgentProcesses).toHaveBeenCalledWith('/db');
+    } finally {
+      fetchSpy.mockRestore();
+      platform.mockRestore();
+    }
+  });
 
   it('waits for Windows taskkill to finish before cleaning registered agent processes', async () => {
     const platformSpy = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32');

@@ -213,7 +213,7 @@ const TeamSettingsModal: React.FC<Props> = ({ visible, settings, onClose, onSave
               </div>
             </div>
 
-            <div className='grid grid-cols-2 gap-12px pt-4px border-t border-solid border-border-2'>
+            <div className='grid grid-cols-2 gap-12px pt-4px border-t border-solid border-arco-2'>
               <div>
                 <div className='text-12px text-t-secondary mb-4px'>
                   {t('team.efficiency.settings.maxWorkers', {
@@ -308,7 +308,7 @@ const TeamSettingsModal: React.FC<Props> = ({ visible, settings, onClose, onSave
                 >
                   <Select.Option value='claude'>Claude</Select.Option>
                   <Select.Option value='codex'>Codex</Select.Option>
-                  <Select.Option value='gemini'>Gemini</Select.Option>
+                  <Select.Option value='antigravity'>Antigravity</Select.Option>
                 </Select>
               </div>
               <div>
@@ -410,7 +410,7 @@ const TeamSettingsModal: React.FC<Props> = ({ visible, settings, onClose, onSave
               />
             </div>
 
-            <div className='flex items-center justify-between gap-8px pt-4px border-t border-solid border-border-2'>
+            <div className='flex items-center justify-between gap-8px pt-4px border-t border-solid border-arco-2'>
               <div className='text-12px text-t-secondary'>
                 {t('team.efficiency.settings.templateModelsFor', {
                   defaultValue: 'Models for workers running on',
@@ -428,7 +428,7 @@ const TeamSettingsModal: React.FC<Props> = ({ visible, settings, onClose, onSave
                 ))}
               </Select>
             </div>
-            <div className='text-12px text-t-tertiary'>
+            <div className='text-12px text-t-secondary'>
               {t('team.efficiency.settings.templateModelsHint', {
                 defaultValue:
                   'Agent-specific models win. An "All agents" model is used only if the worker\'s agent offers it. Leave blank to keep the worker\'s own model.',

@@ -46,7 +46,9 @@ describe('TaskCard dependency interaction', () => {
   it('calls highlightTask on click when target is loaded', () => {
     const highlightTask = vi.fn(() => true);
     render(
-      <ActivityTaskIndexProvider value={{ resolve: () => ({ subject: 'Alpha', status: 'completed' }), highlightTask }}>
+      <ActivityTaskIndexProvider
+        value={{ resolve: () => ({ subject: 'Alpha', status: 'in_progress' }), highlightTask }}
+      >
         <TaskCard task={task} identity={identity} />
       </ActivityTaskIndexProvider>
     );
@@ -58,7 +60,7 @@ describe('TaskCard dependency interaction', () => {
     const highlightTask = vi.fn(() => false);
     render(
       <ActivityTaskIndexProvider
-        value={{ resolve: () => ({ subject: 'Alpha', status: 'completed', owner: 'a1' }), highlightTask }}
+        value={{ resolve: () => ({ subject: 'Alpha', status: 'in_progress', owner: 'a1' }), highlightTask }}
       >
         <TaskCard task={task} identity={identity} />
       </ActivityTaskIndexProvider>

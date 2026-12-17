@@ -27,14 +27,14 @@ import { startBackendOrExit } from './process/startup/backendStartup';
 import { assertStartupArchitectureCompatible } from './process/startup/architectureCompatibility';
 import { classifyBackendStartupFailure } from './process/startup/backendStartupFailure';
 import { installQuitCleanup } from './process/startup/quitCleanup';
-import { shouldRegisterBackendStartup } from './process/startup/singleInstanceGating';
+import { createQuitRelaunch, shouldRegisterBackendStartup } from './process/startup/singleInstanceGating';
 import { ProcessConfig } from './process/utils/initStorage';
 import type { BackendStartupFailureInfo } from './common/types/platform/electron';
 import { registerWindowMaximizeListeners } from '@process/bridge';
 import { BackendLifecycleManager } from '@aionui/web-host';
 import { resolveBinaryPath } from '@process/backend';
 import './process/bridge/feedbackBridge';
-import { wasLaunchedAtLogin } from '@process/bridge/applicationBridge';
+import { START_ON_BOOT_WINDOWS_ARG, wasLaunchedAtLogin } from '@process/bridge/applicationBridge';
 import { onLanguageChanged } from './process/bridge/systemSettingsBridge';
 import { setInitialLanguage } from '@process/services/i18n';
 import { setupApplicationMenu } from './process/utils/appMenu';
@@ -86,6 +86,10 @@ import electronSquirrelStartup from 'electron-squirrel-startup';
 const isE2ETestMode = process.env.AIONUI_E2E_TEST === '1';
 const skipSingleInstanceLock = isE2ETestMode || process.env.AIONUI_MULTI_INSTANCE === '1';
 const deepLinkFromArgv = process.argv.find((arg) => arg.startsWith(`${PROTOCOL_SCHEME}://`));
+const queueQuitRelaunch = createQuitRelaunch((args) => {
+  console.info('[AionUi] Reopen requested during shutdown, scheduling one relaunch');
+  app.relaunch({ args });
+});
 const gotTheLock = skipSingleInstanceLock ? true : app.requestSingleInstanceLock({ deepLinkUrl: deepLinkFromArgv });
 if (!gotTheLock) {
   console.warn('[AionUi] Another instance is already running; current process will exit.');
@@ -96,6 +100,14 @@ if (!gotTheLock) {
     const deepLinkUrl =
       (additionalData as { deepLinkUrl?: string })?.deepLinkUrl ||
       argv.find((arg) => arg.startsWith(`${PROTOCOL_SCHEME}://`));
+    if (process.platform === 'win32' && isExplicitQuit && !isWebUIMode && !isResetPasswordMode) {
+      // Forward the new link only. A manual reopen should not start hidden at login.
+      const args = process.argv
+        .slice(1)
+        .filter((arg) => arg !== START_ON_BOOT_WINDOWS_ARG && !arg.startsWith(`${PROTOCOL_SCHEME}://`));
+      queueQuitRelaunch(args, deepLinkUrl);
+      return;
+    }
     if (deepLinkUrl) {
       handleDeepLinkUrl(deepLinkUrl);
     }

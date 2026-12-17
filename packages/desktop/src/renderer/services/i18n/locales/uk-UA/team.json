@@ -1,4 +1,14 @@
 {
+  "operations": {
+    "live": "Наживо",
+    "last": "Остання активність",
+    "check": "Фонова перевірка",
+    "tool": "Виклик інструмента",
+    "updated": "Оновлено",
+    "error": "Не вдалося оновити",
+    "empty": "Немає активного сеансу",
+    "waiting": "Очікує на лідера"
+  },
   "sider": {
     "title": "Команди",
     "createTeam": "Нова команда",
@@ -190,7 +200,9 @@
       "message": "Повідомлення",
       "idle_notification": "Сповіщення про простій",
       "shutdown_request": "Запит на зупинку"
-    }
+    },
+    "prereqsDone": "Завершено попередніх завдань: {{done}} з {{total}}",
+    "openTasks": "Відкриті завдання"
   },
   "efficiency": {
     "dispatchMetrics": "Розпочато {{started}}/{{total}} · середнє очікування {{seconds}} с · обмежень {{limits}}",
@@ -203,6 +215,9 @@
     "heldBy": "Ресурс займає {{owner}}",
     "unknownDispatch": "Dispatch settings unavailable",
     "memberState": {
+      "testing": "Виконуються тести",
+      "checking": "Виконуються перевірки",
+      "resource": "Очікування ресурсу",
       "blocked": "Заблоковано",
       "quota": "Ліміт моделі",
       "pending": "Pending",
@@ -216,9 +231,16 @@
       "active": "Running",
       "completed": "Completed",
       "failed": "Failed",
-      "dormant": "Asleep"
+      "dormant": "Asleep",
+      "stalled": "Немає прогресу"
     },
     "taskState": {
+      "verifying": "Перевірка знімка",
+      "verified": "Перевірено",
+      "repair": "Виправлення в черзі",
+      "escalated": "Потрібна перевірка керівника",
+      "testing": "Виконуються тести",
+      "checking": "Виконуються перевірки",
       "quota": "Ліміт моделі",
       "resource": "Очікування ресурсу",
       "approval": "Awaiting approval",
@@ -226,7 +248,8 @@
       "assigned": "Assigned",
       "queued": "Queued",
       "starting": "Starting",
-      "failed": "Last turn failed"
+      "failed": "Last turn failed",
+      "stalled": "Немає прогресу"
     },
     "dependency": {
       "deleted": "Deleted",
@@ -277,6 +300,35 @@
       "retryPrompt": "Check task {{id}} and propose a retry or reassignment. Preserve any pending approval.",
       "askRecovery": "Ask Lead about recovery",
       "taskUnavailable": "This task is no longer available on the board."
+    },
+    "needsLead": "Потрібен керівник",
+    "usageBtn": "Використання",
+    "elapsedMinutes": "{{minutes}} хв",
+    "elapsedHours": "{{hours}} год {{minutes}} хв",
+    "elapsedDays": "{{days}} дн.",
+    "lockTooltip": "Утримує блокування {{resource}}",
+    "lockIdleTooltip": "Утримує блокування {{resource}} під час простою",
+    "viewWorkerSession": "Натисніть, щоб переглянути сесію",
+    "contextUsage": "Контекст: {{used}} з {{total}}",
+    "waitingOn": "Очікує {{ids}}",
+    "openPrerequisites": "Не завершено попередніх завдань: {{open}} з {{total}}",
+    "showAllDone": "Показати всі ({{count}})",
+    "showLatestDone": "Лише останні",
+    "statusTooltip": "Стан команди (без витрат токенів)",
+    "subview": {
+      "label": "Вигляд"
+    },
+    "graph": {
+      "folded": "Завершені попередні завдання: {{count}}",
+      "expandFold": "Показати",
+      "legend": "Легенда",
+      "openEdge": "Попереднє завдання не завершене",
+      "hiddenFinished": "Приховано завершених: {{count}}",
+      "hideFinished": "Приховати завершені",
+      "showAll": "Показати всі",
+      "empty": "Немає відкритих завдань.",
+      "noLinks": "Ці завдання не залежать одне від одного.",
+      "independent": "Незалежні завдання"
     }
   }
 }

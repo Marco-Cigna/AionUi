@@ -1,5 +1,5 @@
 import { Button, Dropdown, Menu, Message, Modal, Spin, Tag, Tooltip } from '@arco-design/web-react';
-import { FullScreen, Left, MoreOne, OffScreen, Peoples, Platte, Right, SettingTwo } from '@icon-park/react';
+import { FullScreen, MoreOne, OffScreen, Peoples, Platte, SettingTwo } from '@icon-park/react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import useSWR, { useSWRConfig } from 'swr';
@@ -544,6 +544,20 @@ const AssistantChatSlot: React.FC<{
   );
 };
 
+// Cap the number of tracks on wide displays. CSS drops columns as the workspace narrows.
+const teamGridStyle = (count: number): React.CSSProperties => {
+  const columns = count <= 3 ? Math.max(1, count) : Math.min(4, Math.ceil(count / 2));
+  return {
+    display: 'grid',
+    gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, max(360px, calc(100% / ${columns} - 1px))), 1fr))`,
+    gridAutoRows: 'minmax(min(100%, 360px), 1fr)',
+    gap: 1,
+    minWidth: 0,
+    overflowX: 'hidden',
+    overflowY: 'auto',
+  };
+};
+
 /** Inner component that reads active tab from context and renders the chat layout */
 const TeamPageContent: React.FC<TeamPageContentProps> = ({
   team,
@@ -558,10 +572,7 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
   const { assistants, activeSlotId, switchTab, colorOf, colorOfConversation, statusMap } = useTeamTabs();
   const [, messageContext] = Message.useMessage({ maxCount: 1 });
 
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
   const assistantRefs = useRef<Record<string, HTMLDivElement | null>>({});
-  const [showLeftArrow, setShowLeftArrow] = useState(false);
-  const [showRightArrow, setShowRightArrow] = useState(false);
   const [brandingVisible, setBrandingVisible] = useState(false);
   const [settingsVisible, setSettingsVisible] = useState(false);
   // 视图模式（并行/单聊），按团队记忆。单聊 = 全屏当前选中成员。
@@ -705,29 +716,6 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
     return <ChatSlider conversation={dispatchConversation} />;
   }, [workspaceEnabled, dispatchConversation]);
 
-  const updateScrollArrows = useCallback(() => {
-    const container = scrollContainerRef.current;
-    if (!container) return;
-    const hasOverflow = container.scrollWidth > container.clientWidth + 1;
-    setShowLeftArrow(hasOverflow && container.scrollLeft > 10);
-    setShowRightArrow(hasOverflow && container.scrollLeft + container.clientWidth < container.scrollWidth - 10);
-  }, []);
-
-  useEffect(() => {
-    const container = scrollContainerRef.current;
-    if (!container) return;
-    container.addEventListener('scroll', updateScrollArrows, { passive: true });
-    window.addEventListener('resize', updateScrollArrows);
-    const observer = new ResizeObserver(updateScrollArrows);
-    observer.observe(container);
-    updateScrollArrows();
-    return () => {
-      container.removeEventListener('scroll', updateScrollArrows);
-      window.removeEventListener('resize', updateScrollArrows);
-      observer.disconnect();
-    };
-  }, [updateScrollArrows]);
-
   const handleTabClick = useCallback(
     (slot_id: string) => {
       switchTab(slot_id);
@@ -736,7 +724,7 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
       requestAnimationFrame(() => {
         const el = assistantRefs.current[slot_id];
         if (el) {
-          el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'start' });
+          el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
           // Flash: opacity 1→0→1
           setTimeout(() => {
             el.style.transition = 'opacity 150ms ease-out';
@@ -755,25 +743,13 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
     [switchTab, isSingleView]
   );
 
-  const scrollToPrev = useCallback(() => {
-    const idx = assistants.findIndex((assistant) => assistant.slot_id === activeSlotId);
-    const target = idx > 0 ? idx - 1 : 0;
-    if (assistants[target]) handleTabClick(assistants[target].slot_id);
-  }, [assistants, activeSlotId, handleTabClick]);
-
-  const scrollToNext = useCallback(() => {
-    const idx = assistants.findIndex((assistant) => assistant.slot_id === activeSlotId);
-    const target = idx >= 0 && idx < assistants.length - 1 ? idx + 1 : 0;
-    if (assistants[target]) handleTabClick(assistants[target].slot_id);
-  }, [assistants, activeSlotId, handleTabClick]);
-
   // Every time the page mounts, scroll + flash the active tab
   useEffect(() => {
     if (activeSlotId && assistants.length > 0) {
       const timer = setTimeout(() => {
         const el = assistantRefs.current[activeSlotId];
         if (el) {
-          el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'start' });
+          el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
           setTimeout(() => {
             el.style.transition = 'opacity 150ms ease-out';
             el.style.opacity = '0';
@@ -796,7 +772,7 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
   useEffect(() => {
     if (isSingleView || !activeSlotId) return;
     const el = assistantRefs.current[activeSlotId];
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'start' });
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
   }, [activeSlotId, isSingleView]);
 
   // Track pending permission confirmation counts per assistant (requirements 5, 6, 7, 8)
@@ -871,7 +847,8 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
           sider={sider}
           workspaceEnabled={workspaceEnabled}
           previewHosted={Boolean(teamProjectId)}
-          tabsSlot={tabsSlot}
+          // The board shows every member in its agent strip (with Add member), so the tab bar would repeat it.
+          tabsSlot={viewMode === 'board' ? undefined : tabsSlot}
           conversation_id={activeAssistant?.conversation_id}
           agent_name={undefined}
           workspacePath={effectiveWorkspace}
@@ -949,6 +926,7 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
                     await Promise.all([onMutateTeam(), mutateDispatchConversation()]);
                   }}
                   onPrefillLeadChat={handlePrefillLeadChat}
+                  warmingUp={isWarmingUp}
                 />
               </div>
             ) : isSingleView ? (
@@ -982,92 +960,44 @@ const TeamPageContent: React.FC<TeamPageContentProps> = ({
                 );
               })()
             ) : (
-              <>
-                {showLeftArrow && (
-                  <div
-                    className='absolute start-0 top-0 bottom-0 w-48px z-20 flex items-center justify-center cursor-pointer opacity-80 hover:opacity-100 transition-opacity'
-                    style={{ background: 'linear-gradient(90deg, var(--color-bg-1) 40%, transparent)' }}
-                    onClick={scrollToPrev}
-                  >
+              <div className='h-full w-full' data-testid='team-chat-grid' style={teamGridStyle(assistants.length)}>
+                {assistants.map((assistant) => {
+                  const isLeaderSlot = assistant.slot_id === leadAssistant?.slot_id;
+                  return (
                     <div
-                      className='w-32px h-32px rd-full flex items-center justify-center'
-                      style={{ background: 'rgba(0,0,0,0.5)', lineHeight: 0 }}
+                      key={assistant.slot_id}
+                      ref={(el) => {
+                        assistantRefs.current[assistant.slot_id] = el;
+                      }}
+                      data-slot-id={assistant.slot_id}
+                      data-role={isLeaderSlot ? 'leader' : 'member'}
+                      className='relative min-w-0 min-h-0 overflow-hidden'
+                      style={{ boxShadow: '0 0 0 1px var(--border-base)' }}
                     >
-                      <Left size='24' fill='#fff' />
-                    </div>
-                  </div>
-                )}
-                <div
-                  ref={scrollContainerRef}
-                  className='flex h-full w-full overflow-x-auto overflow-y-hidden [scrollbar-width:none]'
-                  style={{ scrollSnapType: 'x proximity' }}
-                >
-                  {assistants.map((assistant, index) => {
-                    const isSingle = assistants.length <= 2;
-                    const isLeaderSlot = assistant.slot_id === leadAssistant?.slot_id;
-                    const isLastColumn = index === assistants.length - 1;
-                    return (
-                      <div
-                        key={assistant.slot_id}
-                        ref={(el) => {
-                          assistantRefs.current[assistant.slot_id] = el;
+                      <AssistantChatSlot
+                        assistant={assistant}
+                        team_id={team.id}
+                        isLeader={isLeaderSlot}
+                        color={colorOf(assistant.slot_id)}
+                        onToggleFullscreen={() => {
+                          switchTab(assistant.slot_id);
+                          setViewMode('single');
                         }}
-                        data-slot-id={assistant.slot_id}
-                        data-role={isLeaderSlot ? 'leader' : 'member'}
-                        // 列间灰色隔离线：除最后一列外，右侧加一条分隔线，避免多列浅底粘连看不清边界。
-                        className={`relative h-full ${isLastColumn ? '' : 'border-e border-solid border-[color:var(--border-base)]'}`}
-                        style={{
-                          // Always flex-grow to fill available space; each slot starts at 400px
-                          // basis so the layout is stable, but spare room is distributed evenly
-                          // instead of leaving empty gaps to the right. When the team is wider
-                          // than the viewport we preserve the 400px floor (prevents shrinking
-                          // into unreadable cards) so horizontal scroll kicks in naturally.
-                          flex: '1 1 400px',
-                          minWidth: isSingle ? '240px' : '400px',
-                          scrollSnapAlign: 'start',
-                        }}
-                      >
-                        <AssistantChatSlot
-                          assistant={assistant}
-                          team_id={team.id}
-                          isLeader={isLeaderSlot}
-                          color={colorOf(assistant.slot_id)}
-                          onToggleFullscreen={() => {
-                            switchTab(assistant.slot_id);
-                            setViewMode('single');
-                          }}
-                          teamRunView={teamRun.state}
-                          onTeamRunAck={teamRun.applyAck}
-                          onTeamSlotPaused={teamRun.applyLocalPause}
-                          onRunStateStale={teamRun.reconcile}
-                          warmupStatus={warmupRuntimeStatus.get(assistant.slot_id)?.status}
-                          fallbackAvailability={
-                            isLeaderSlot
-                              ? teamWarmupPhaseAvailability(warmupPhase)
-                              : assistant.context_reset.availability
-                          }
-                          warmupDisabled={isWarmingUp}
-                          hideSendBox={!isLeaderSlot && efficiency.settings.lead_only_chat}
-                        />
-                      </div>
-                    );
-                  })}
-                </div>
-                {showRightArrow && (
-                  <div
-                    className='absolute end-0 top-0 bottom-0 w-48px z-20 flex items-center justify-center cursor-pointer opacity-80 hover:opacity-100 transition-opacity'
-                    style={{ background: 'linear-gradient(270deg, var(--color-bg-1) 40%, transparent)' }}
-                    onClick={scrollToNext}
-                  >
-                    <div
-                      className='w-32px h-32px rd-full flex items-center justify-center'
-                      style={{ background: 'rgba(0,0,0,0.5)', lineHeight: 0 }}
-                    >
-                      <Right size='24' fill='#fff' />
+                        teamRunView={teamRun.state}
+                        onTeamRunAck={teamRun.applyAck}
+                        onTeamSlotPaused={teamRun.applyLocalPause}
+                        onRunStateStale={teamRun.reconcile}
+                        warmupStatus={warmupRuntimeStatus.get(assistant.slot_id)?.status}
+                        fallbackAvailability={
+                          isLeaderSlot ? teamWarmupPhaseAvailability(warmupPhase) : assistant.context_reset.availability
+                        }
+                        warmupDisabled={isWarmingUp}
+                        hideSendBox={!isLeaderSlot && efficiency.settings.lead_only_chat}
+                      />
                     </div>
-                  </div>
-                )}
-              </>
+                  );
+                })}
+              </div>
             )}
           </div>
         </ChatLayout>

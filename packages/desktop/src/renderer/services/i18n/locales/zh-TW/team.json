@@ -1,4 +1,14 @@
 {
+  "operations": {
+    "live": "即時",
+    "last": "最後活動",
+    "check": "背景檢查",
+    "tool": "工具呼叫",
+    "updated": "更新時間",
+    "error": "無法重新整理",
+    "empty": "沒有進行中的工作階段",
+    "waiting": "等待負責人"
+  },
   "sider": {
     "title": "Teams",
     "createTeam": "New Team",
@@ -188,7 +198,9 @@
       "message": "訊息",
       "idle_notification": "閒置通知",
       "shutdown_request": "關閉請求"
-    }
+    },
+    "prereqsDone": "{{total}} 個前置任務已完成 {{done}} 個",
+    "openTasks": "未完成任務"
   },
   "efficiency": {
     "dispatchMetrics": "已開始 {{started}}/{{total}} 項工作 · 平均等候 {{seconds}} 秒 · {{limits}} 次額度事件",
@@ -201,6 +213,9 @@
     "heldBy": "由 {{owner}} 使用中",
     "unknownDispatch": "Dispatch settings unavailable",
     "memberState": {
+      "testing": "正在執行測試",
+      "checking": "正在執行檢查",
+      "resource": "等待資源",
       "blocked": "受阻",
       "quota": "模型額度限制",
       "pending": "Pending",
@@ -214,9 +229,16 @@
       "active": "Running",
       "completed": "Completed",
       "failed": "Failed",
-      "dormant": "Asleep"
+      "dormant": "Asleep",
+      "stalled": "停滯"
     },
     "taskState": {
+      "verifying": "正在驗證快照",
+      "verified": "已驗證",
+      "repair": "修復已排入佇列",
+      "escalated": "需要負責人審核",
+      "testing": "正在執行測試",
+      "checking": "正在執行檢查",
       "quota": "模型額度限制",
       "resource": "等待資源",
       "approval": "Awaiting approval",
@@ -224,7 +246,8 @@
       "assigned": "Assigned",
       "queued": "Queued",
       "starting": "Starting",
-      "failed": "Last turn failed"
+      "failed": "Last turn failed",
+      "stalled": "停滯"
     },
     "dependency": {
       "deleted": "Deleted",
@@ -275,6 +298,35 @@
       "retryPrompt": "Check task {{id}} and propose a retry or reassignment. Preserve any pending approval.",
       "askRecovery": "Ask Lead about recovery",
       "taskUnavailable": "This task is no longer available on the board."
+    },
+    "needsLead": "需要組長處理",
+    "usageBtn": "用量",
+    "elapsedMinutes": "{{minutes}} 分鐘",
+    "elapsedHours": "{{hours}} 小時 {{minutes}} 分鐘",
+    "elapsedDays": "{{days}} 天",
+    "lockTooltip": "持有 {{resource}} 鎖",
+    "lockIdleTooltip": "閒置時仍持有 {{resource}} 鎖",
+    "viewWorkerSession": "點擊查看工作階段",
+    "contextUsage": "已用上下文 {{used}} / {{total}}",
+    "waitingOn": "等待 {{ids}}",
+    "openPrerequisites": "{{total}} 個前置任務中仍有 {{open}} 個未完成",
+    "showAllDone": "顯示全部（{{count}}）",
+    "showLatestDone": "僅顯示最新",
+    "statusTooltip": "團隊狀態（不消耗 token）",
+    "subview": {
+      "label": "檢視"
+    },
+    "graph": {
+      "folded": "{{count}} 個已完成的前置任務",
+      "expandFold": "展開",
+      "legend": "圖例",
+      "openEdge": "前置任務未完成",
+      "hiddenFinished": "已隱藏 {{count}} 個已完成任務",
+      "hideFinished": "隱藏已完成",
+      "showAll": "顯示全部",
+      "empty": "沒有未完成的任務。",
+      "noLinks": "這些任務之間沒有相依關係。",
+      "independent": "獨立任務"
     }
   }
 }

@@ -45,10 +45,10 @@ const task: ITeamTaskItem = {
   updated_at: 1,
 };
 
-const renderWith = (resolve: ActivityTaskIndex['resolve']) =>
+const renderWith = (resolve: ActivityTaskIndex['resolve'], subject: ITeamTaskItem = task) =>
   render(
     <ActivityTaskIndexProvider value={{ resolve, highlightTask: () => false }}>
-      <TaskCard task={task} identity={identity} />
+      <TaskCard task={subject} identity={identity} />
     </ActivityTaskIndexProvider>
   );
 
@@ -56,7 +56,7 @@ afterEach(() => cleanup());
 
 describe('TaskCard blocked_by label', () => {
   it('shows resolved subject, not the id prefix', () => {
-    renderWith((id) => (id === 'k1' ? { subject: 'Alpha', status: 'completed' } : undefined));
+    renderWith((id) => (id === 'k1' ? { subject: 'Alpha', status: 'in_progress' } : undefined));
     expect(screen.getByText(/Alpha/)).toBeInTheDocument();
     expect(screen.queryByText(/k1/)).not.toBeInTheDocument();
   });
@@ -68,9 +68,26 @@ describe('TaskCard blocked_by label', () => {
 
   it('exposes the full label via title so long names are not lost when truncated', () => {
     const long = 'Delete team/poems files (小码) and confirm nothing else changed under the directory';
-    renderWith((id) => (id === 'k1' ? { subject: long, status: 'completed' } : undefined));
+    renderWith((id) => (id === 'k1' ? { subject: long, status: 'pending' } : undefined));
     const labelEl = screen.getByText(new RegExp('Delete team/poems files'));
     expect(labelEl).toHaveAttribute('title');
     expect(labelEl.className).toContain('truncate');
+  });
+
+  it('hides finished prerequisites and counts them next to the open ones', () => {
+    const twoDeps = { ...task, blocked_by: ['k1', 'k0'] };
+    renderWith(
+      (id) => (id === 'k1' ? { subject: 'Alpha', status: 'completed' } : { subject: 'Gamma', status: 'pending' }),
+      twoDeps
+    );
+    expect(screen.queryByText(/Alpha/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Gamma/)).toBeInTheDocument();
+    expect(screen.getByTestId('activity-task-prereqs-done')).toHaveTextContent('1 of 2 prerequisites done');
+  });
+
+  it('shows no dependency row once every prerequisite is finished', () => {
+    renderWith(() => ({ subject: 'Alpha', status: 'completed' }));
+    expect(screen.queryByText(/blocked by/)).not.toBeInTheDocument();
+    expect(screen.queryByTestId('activity-task-prereqs-done')).not.toBeInTheDocument();
   });
 });

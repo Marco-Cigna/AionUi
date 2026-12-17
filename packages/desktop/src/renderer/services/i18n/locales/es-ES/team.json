@@ -1,4 +1,14 @@
 {
+  "operations": {
+    "live": "En vivo",
+    "last": "Última actividad",
+    "check": "Comprobación en segundo plano",
+    "tool": "Llamada a herramienta",
+    "updated": "Actualizado",
+    "error": "Error al actualizar",
+    "empty": "Sin sesión activa",
+    "waiting": "Esperando al líder"
+  },
   "sider": {
     "title": "Equipos",
     "createTeam": "Nuevo equipo",
@@ -188,7 +198,9 @@
       "message": "Mensaje",
       "idle_notification": "Aviso de inactividad",
       "shutdown_request": "Solicitud de cierre"
-    }
+    },
+    "prereqsDone": "{{done}} de {{total}} requisitos previos terminados",
+    "openTasks": "Tareas abiertas"
   },
   "efficiency": {
     "dispatchMetrics": "{{started}}/{{total}} asignaciones iniciadas · espera media {{seconds}} s · {{limits}} límites alcanzados",
@@ -201,6 +213,9 @@
     "heldBy": "En uso por {{owner}}",
     "unknownDispatch": "Dispatch settings unavailable",
     "memberState": {
+      "testing": "Ejecutando pruebas",
+      "checking": "Ejecutando comprobaciones",
+      "resource": "En espera de un recurso",
       "blocked": "Bloqueado",
       "quota": "Límite del modelo",
       "pending": "Pending",
@@ -214,9 +229,16 @@
       "active": "Running",
       "completed": "Completed",
       "failed": "Failed",
-      "dormant": "Asleep"
+      "dormant": "Asleep",
+      "stalled": "Estancado"
     },
     "taskState": {
+      "verifying": "Verificando instantánea",
+      "verified": "Verificado",
+      "repair": "Corrección en cola",
+      "escalated": "Requiere revisión del líder",
+      "testing": "Ejecutando pruebas",
+      "checking": "Ejecutando comprobaciones",
       "quota": "Límite del modelo",
       "resource": "En espera de un recurso",
       "approval": "Awaiting approval",
@@ -224,7 +246,8 @@
       "assigned": "Assigned",
       "queued": "Queued",
       "starting": "Starting",
-      "failed": "Last turn failed"
+      "failed": "Last turn failed",
+      "stalled": "Estancado"
     },
     "dependency": {
       "deleted": "Deleted",
@@ -275,6 +298,35 @@
       "retryPrompt": "Check task {{id}} and propose a retry or reassignment. Preserve any pending approval.",
       "askRecovery": "Ask Lead about recovery",
       "taskUnavailable": "This task is no longer available on the board."
+    },
+    "needsLead": "Requiere al líder",
+    "usageBtn": "Uso",
+    "elapsedMinutes": "{{minutes}} min",
+    "elapsedHours": "{{hours}} h {{minutes}} min",
+    "elapsedDays": "{{days}} d",
+    "lockTooltip": "Mantiene el bloqueo {{resource}}",
+    "lockIdleTooltip": "Mantiene el bloqueo {{resource}} estando inactivo",
+    "viewWorkerSession": "Haz clic para ver la sesión",
+    "contextUsage": "{{used}} de {{total}} de contexto usado",
+    "waitingOn": "Esperando a {{ids}}",
+    "openPrerequisites": "{{open}} de {{total}} requisitos previos siguen abiertos",
+    "showAllDone": "Mostrar todas ({{count}})",
+    "showLatestDone": "Mostrar solo las recientes",
+    "statusTooltip": "Estado del equipo (no usa tokens)",
+    "subview": {
+      "label": "Vista"
+    },
+    "graph": {
+      "folded": "{{count}} requisitos previos terminados",
+      "expandFold": "Mostrar",
+      "legend": "Leyenda",
+      "openEdge": "Requisito previo aún abierto",
+      "hiddenFinished": "{{count}} terminadas ocultas",
+      "hideFinished": "Ocultar terminadas",
+      "showAll": "Mostrar todas",
+      "empty": "No hay tareas abiertas.",
+      "noLinks": "Ninguna de estas tareas depende de otra.",
+      "independent": "Tareas independientes"
     }
   }
 }

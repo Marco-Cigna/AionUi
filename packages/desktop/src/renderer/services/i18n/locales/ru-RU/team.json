@@ -1,4 +1,14 @@
 {
+  "operations": {
+    "live": "Сейчас",
+    "last": "Последняя активность",
+    "check": "Фоновая проверка",
+    "tool": "Вызов инструмента",
+    "updated": "Обновлено",
+    "error": "Не удалось обновить",
+    "empty": "Нет активного сеанса",
+    "waiting": "Ожидает лидера"
+  },
   "sider": {
     "title": "Команды",
     "createTeam": "Новая команда",
@@ -190,7 +200,9 @@
       "message": "Сообщение",
       "idle_notification": "Уведомление о простое",
       "shutdown_request": "Запрос на остановку"
-    }
+    },
+    "prereqsDone": "Завершено предварительных задач: {{done}} из {{total}}",
+    "openTasks": "Открытые задачи"
   },
   "efficiency": {
     "dispatchMetrics": "Начато {{started}}/{{total}} · среднее ожидание {{seconds}} с · ограничений {{limits}}",
@@ -203,6 +215,9 @@
     "heldBy": "Ресурс занят: {{owner}}",
     "unknownDispatch": "Dispatch settings unavailable",
     "memberState": {
+      "testing": "Выполняются тесты",
+      "checking": "Выполняются проверки",
+      "resource": "Ожидание ресурса",
       "blocked": "Заблокирован",
       "quota": "Лимит модели",
       "pending": "Pending",
@@ -216,9 +231,16 @@
       "active": "Running",
       "completed": "Completed",
       "failed": "Failed",
-      "dormant": "Asleep"
+      "dormant": "Asleep",
+      "stalled": "Нет прогресса"
     },
     "taskState": {
+      "verifying": "Проверка снимка",
+      "verified": "Проверено",
+      "repair": "Исправление в очереди",
+      "escalated": "Нужна проверка руководителя",
+      "testing": "Выполняются тесты",
+      "checking": "Выполняются проверки",
       "quota": "Лимит модели",
       "resource": "Ожидание ресурса",
       "approval": "Awaiting approval",
@@ -226,7 +248,8 @@
       "assigned": "Assigned",
       "queued": "Queued",
       "starting": "Starting",
-      "failed": "Last turn failed"
+      "failed": "Last turn failed",
+      "stalled": "Нет прогресса"
     },
     "dependency": {
       "deleted": "Deleted",
@@ -277,6 +300,35 @@
       "retryPrompt": "Check task {{id}} and propose a retry or reassignment. Preserve any pending approval.",
       "askRecovery": "Ask Lead about recovery",
       "taskUnavailable": "This task is no longer available on the board."
+    },
+    "needsLead": "Требуется лидер",
+    "usageBtn": "Использование",
+    "elapsedMinutes": "{{minutes}} мин",
+    "elapsedHours": "{{hours}} ч {{minutes}} мин",
+    "elapsedDays": "{{days}} дн.",
+    "lockTooltip": "Удерживает блокировку {{resource}}",
+    "lockIdleTooltip": "Удерживает блокировку {{resource}} в простое",
+    "viewWorkerSession": "Нажмите, чтобы открыть сессию",
+    "contextUsage": "Контекст: {{used}} из {{total}}",
+    "waitingOn": "Ожидает {{ids}}",
+    "openPrerequisites": "Не завершено предварительных задач: {{open}} из {{total}}",
+    "showAllDone": "Показать все ({{count}})",
+    "showLatestDone": "Только последние",
+    "statusTooltip": "Статус команды (без расхода токенов)",
+    "subview": {
+      "label": "Вид"
+    },
+    "graph": {
+      "folded": "Завершённые предварительные задачи: {{count}}",
+      "expandFold": "Показать",
+      "legend": "Легенда",
+      "openEdge": "Предварительная задача не завершена",
+      "hiddenFinished": "Скрыто завершённых: {{count}}",
+      "hideFinished": "Скрыть завершённые",
+      "showAll": "Показать все",
+      "empty": "Нет открытых задач.",
+      "noLinks": "Эти задачи не зависят друг от друга.",
+      "independent": "Независимые задачи"
     }
   }
 }

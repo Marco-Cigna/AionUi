@@ -4,10 +4,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Spin } from '@arco-design/web-react';
 import { useTranslation } from 'react-i18next';
-import type { TTeam } from '@/common/types/team/teamTypes';
+import type { ITeamTaskItem, TTeam } from '@/common/types/team/teamTypes';
 import { useTeamTabs } from '../hooks/TeamTabsContext';
 import { ActivityTaskIndexProvider } from './ActivityTaskIndexContext';
 import { useBlockerTaskResolver } from './useBlockerTaskResolver';
@@ -15,8 +15,11 @@ import './activityHighlight.css';
 import {
   ACTIVITY_FALLBACK_LANE,
   buildActivityItems,
-  isSystemMessageType,
+  countItemsByLane,
+  isSystemMessage,
   isTerminalTaskStatus,
+  mergeActivityTasks,
+  orderActivityLanes,
   type ActivityItem,
   type ActivityLane,
 } from './activityTypes';
@@ -28,13 +31,14 @@ import { useTeamActivityControls } from '../hooks/useTeamActivityControls';
 
 type Props = {
   team: TTeam;
+  boardTasks: ITeamTaskItem[];
 };
 
 /**
  * Read-only "message & task" board view for a team. Composes the lazy activity
  * feed, the control bar, and the board layout (one column per member lane).
  */
-const TeamActivityView: React.FC<Props> = ({ team }) => {
+const TeamActivityView: React.FC<Props> = ({ team, boardTasks }) => {
   const { t } = useTranslation();
   const { assistants, colorOf } = useTeamTabs();
   const validLaneIds = useMemo(() => assistants.map((a) => a.slot_id), [assistants]);
@@ -43,11 +47,17 @@ const TeamActivityView: React.FC<Props> = ({ team }) => {
   // Content filter uses plural UI values; the feed/backend `kind` is singular.
   const feedKind =
     controls.contentFilter === 'messages' ? 'message' : controls.contentFilter === 'tasks' ? 'task' : 'all';
-  const { messages, tasks, isLoading, isLoadingMore, hasMore, loadMore } = useTeamActivityFeed(
-    team.id,
-    true,
-    controls.sortDirection,
-    feedKind
+  const {
+    messages,
+    tasks: pageTasks,
+    isLoading,
+    isLoadingMore,
+    hasMore,
+    loadMore,
+  } = useTeamActivityFeed(team.id, true, controls.sortDirection, feedKind);
+  const tasks = useMemo(
+    () => (feedKind === 'message' ? pageTasks : mergeActivityTasks(pageTasks, boardTasks)),
+    [feedKind, pageTasks, boardTasks]
   );
 
   const knownSlots = useMemo(() => new Set(assistants.map((a) => a.slot_id)), [assistants]);
@@ -70,14 +80,18 @@ const TeamActivityView: React.FC<Props> = ({ team }) => {
     return allItems.filter((item: ActivityItem) => {
       if (controls.contentFilter === 'messages' && item.kind !== 'message') return false;
       if (controls.contentFilter === 'tasks' && item.kind !== 'task') return false;
-      if (item.kind === 'message' && !controls.showSystemMessages && isSystemMessageType(item.message.msg_type))
-        return false;
+      if (item.kind === 'message' && !controls.showSystemMessages && isSystemMessage(item.message)) return false;
       if (item.kind === 'task' && !controls.showTerminalTasks && isTerminalTaskStatus(item.task.status)) return false;
       // Fallback lane is now a selectable value, so it obeys the same rule.
       if (selected.size > 0 && !selected.has(item.laneSlotId)) return false;
       return true;
     });
   }, [allItems, controls]);
+
+  // Lanes are ordered Lead first, then busiest first. The order is fixed once the first page has
+  // loaded so columns do not jump around while the team works.
+  const laneCounts = useMemo(() => countItemsByLane(allItems), [allItems]);
+  const [lockedLaneOrder, setLockedLaneOrder] = useState<string[] | null>(null);
 
   const lanes = useMemo<ActivityLane[]>(() => {
     const selected = new Set(controls.selectedMembers);
@@ -91,6 +105,7 @@ const TeamActivityView: React.FC<Props> = ({ team }) => {
         backend: a.assistant_backend,
         icon: a.icon,
         conversationId: a.conversation_id,
+        isLeader: a.role === 'leader',
       }));
     const showFallback =
       (selected.size === 0 || selected.has(ACTIVITY_FALLBACK_LANE)) &&
@@ -103,8 +118,13 @@ const TeamActivityView: React.FC<Props> = ({ team }) => {
         isFallback: true,
       });
     }
-    return memberLanes;
-  }, [assistants, colorOf, controls.selectedMembers, filteredItems, t]);
+    return orderActivityLanes(memberLanes, laneCounts, lockedLaneOrder);
+  }, [assistants, colorOf, controls.selectedMembers, filteredItems, laneCounts, lockedLaneOrder, t]);
+
+  useEffect(() => {
+    if (lockedLaneOrder || isLoading || messages.length + pageTasks.length === 0) return;
+    setLockedLaneOrder(orderActivityLanes(lanes, laneCounts, null).map((lane) => lane.slotId));
+  }, [lockedLaneOrder, isLoading, messages.length, pageTasks.length, lanes, laneCounts]);
 
   const memberOptions = useMemo(
     () => assistants.map((a) => ({ slotId: a.slot_id, name: a.assistant_name })),

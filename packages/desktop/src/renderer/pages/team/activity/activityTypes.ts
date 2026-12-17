@@ -16,6 +16,9 @@ export const ACTIVITY_USER_IDENTITY = 'user';
 /** Broadcast recipient marker used by team_send_message(to="*"). */
 export const ACTIVITY_BROADCAST_TARGET = '*';
 
+/** Sender id the backend uses for automated notices such as check results. */
+export const ACTIVITY_SYSTEM_SENDER = 'system';
+
 export type ActivitySortDirection = 'desc' | 'asc';
 
 /** A rendered lane/column: a team member or the shared fallback bucket. */
@@ -30,6 +33,8 @@ export type ActivityLane = {
   icon?: string;
   /** Conversation id, enabling preset-aware avatars in the header. */
   conversationId?: string;
+  /** The team Lead's lane, which always comes first. */
+  isLeader?: boolean;
 };
 
 /** A unified, lane-positioned activity entry (message or task). */
@@ -118,6 +123,77 @@ export const sortActivityItems = (
 /** Terminal task statuses hidden by default in the activity view. */
 export const isTerminalTaskStatus = (status: string): boolean => status === 'completed' || status === 'deleted';
 
+/** Include open work outside the loaded history page while keeping finished history paginated. */
+export const mergeActivityTasks = (page: ITeamTaskItem[], board: ITeamTaskItem[]): ITeamTaskItem[] => {
+  const merged = new Map(page.map((task) => [task.id, task]));
+  for (const task of board) {
+    const loaded = merged.get(task.id);
+    if (loaded ? task.updated_at > loaded.updated_at : !isTerminalTaskStatus(task.status)) {
+      merged.set(task.id, task);
+    }
+  }
+  return [...merged.values()];
+};
+
 /** System message types hidden by default in the activity view. */
 export const isSystemMessageType = (msgType: string): boolean =>
   msgType === 'idle_notification' || msgType === 'shutdown_request';
+
+/** Automated messages hidden by default: idle and shutdown notices, and anything sent by "system". */
+export const isSystemMessage = (message: ITeamMailboxMessage): boolean =>
+  isSystemMessageType(message.msg_type) || message.from_agent_id === ACTIVITY_SYSTEM_SENDER;
+
+const OPEN_TASK_ORDER: Record<string, number> = { in_progress: 0, pending: 1 };
+
+/**
+ * Splits a lane's items so open tasks can be pinned on top: in-progress before pending, each
+ * group in feed order. Everything else keeps the feed order below them.
+ */
+export const pinOpenTasks = (items: ReadonlyArray<ActivityItem>): { pinned: ActivityItem[]; rest: ActivityItem[] } => {
+  const pinned: ActivityItem[] = [];
+  const rest: ActivityItem[] = [];
+  for (const item of items) {
+    if (item.kind === 'task' && !isTerminalTaskStatus(item.task.status)) pinned.push(item);
+    else rest.push(item);
+  }
+  const rank = (item: ActivityItem) => (item.kind === 'task' ? (OPEN_TASK_ORDER[item.task.status] ?? 2) : 2);
+  return { pinned: pinned.toSorted((a, b) => rank(a) - rank(b)), rest };
+};
+
+/** Lane groups in display order: the Lead, the other members, then the fallback lane. */
+const laneGroup = (lane: ActivityLane): number => (lane.isFallback ? 2 : lane.isLeader ? 0 : 1);
+
+/**
+ * Lane order: the Lead first, then the busiest lanes, the fallback lane last. Once `locked`
+ * holds an order it wins, so lanes do not jump around as activity arrives; lanes it does not
+ * know yet go after the known ones, busiest first.
+ */
+export const orderActivityLanes = (
+  lanes: ReadonlyArray<ActivityLane>,
+  counts: ReadonlyMap<string, number>,
+  locked?: ReadonlyArray<string> | null
+): ActivityLane[] => {
+  const lockedIndex = new Map((locked ?? []).map((slotId, index) => [slotId, index] as const));
+  return lanes
+    .map((lane, index) => ({ lane, index }))
+    .toSorted((a, b) => {
+      const byGroup = laneGroup(a.lane) - laneGroup(b.lane);
+      if (byGroup !== 0) return byGroup;
+      const lockedA = lockedIndex.get(a.lane.slotId);
+      const lockedB = lockedIndex.get(b.lane.slotId);
+      if (lockedA !== undefined || lockedB !== undefined) {
+        if (lockedA === undefined) return 1;
+        if (lockedB === undefined) return -1;
+        return lockedA - lockedB;
+      }
+      return (counts.get(b.lane.slotId) ?? 0) - (counts.get(a.lane.slotId) ?? 0) || a.index - b.index;
+    })
+    .map(({ lane }) => lane);
+};
+
+/** Number of items per lane. */
+export const countItemsByLane = (items: ReadonlyArray<ActivityItem>): Map<string, number> => {
+  const counts = new Map<string, number>();
+  for (const item of items) counts.set(item.laneSlotId, (counts.get(item.laneSlotId) ?? 0) + 1);
+  return counts;
+};

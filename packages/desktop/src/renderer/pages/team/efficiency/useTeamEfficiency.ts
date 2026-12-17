@@ -16,7 +16,7 @@ import type {
   TUpdateTeamEfficiencySettings,
 } from '@/common/types/team/teamTypes';
 import { useUsageLimits } from '@/renderer/components/agent/usage/usageStores';
-import { DEFAULT_EFFICIENCY_SETTINGS, normalizeEfficiencySettings } from './teamPresets';
+import { DEFAULT_EFFICIENCY_SETTINGS, normalizeEfficiencySettings, suggestLeadFallback } from './teamPresets';
 
 import { mergeBoardTask } from './teamBoardState';
 
@@ -194,8 +194,10 @@ export function useTeamEfficiency(team_id: string, assistants: TeamAssistant[]) 
     const warnThreshold = Math.min(85, settings.auto_pause_at_limit_percent ?? 85);
     if (maxUsed < warnThreshold) return null;
 
-    const suggestedBackend = settings.fallback_lead_backend?.trim() || (providerKey === 'claude' ? 'codex' : 'claude');
-    const suggestedModel = settings.fallback_lead_model?.trim() || undefined;
+    const { backend: suggestedBackend, model: suggestedModel } = suggestLeadFallback(providerKey, {
+      fallback_lead_backend: settings.fallback_lead_backend,
+      fallback_lead_model: settings.fallback_lead_model,
+    });
     const key = `${providerKey}:${Math.floor(maxUsed / 5) * 5}`;
     if (dismissedLimitKey === key) return null;
 

@@ -86,8 +86,12 @@ const BlockedByTag: React.FC<{ dep: string }> = ({ dep }) => {
 
 const TaskCard: React.FC<Props> = ({ task, identity }) => {
   const { t } = useTranslation();
+  const { resolve } = useActivityTaskIndex();
   const [expanded, setExpanded] = useState(false);
   const descRef = useRef<HTMLDivElement>(null);
+  // Only unfinished prerequisites still block; finished ones are summarised as a count.
+  const openDeps = task.blocked_by.filter((dep) => resolve(dep)?.status !== 'completed');
+  const finishedDeps = task.blocked_by.length - openDeps.length;
 
   const ownerName =
     !task.owner || task.owner === ACTIVITY_USER_IDENTITY
@@ -117,11 +121,20 @@ const TaskCard: React.FC<Props> = ({ task, identity }) => {
         <span className='truncate'>{ownerName}</span>
       </div>
 
-      {task.blocked_by.length > 0 && (
+      {openDeps.length > 0 && (
         <div className='flex flex-wrap items-center gap-4px'>
-          {task.blocked_by.map((dep) => (
+          {openDeps.map((dep) => (
             <BlockedByTag key={dep} dep={dep} />
           ))}
+          {finishedDeps > 0 && (
+            <span className='text-11px text-[color:var(--color-text-2)]' data-testid='activity-task-prereqs-done'>
+              {t('team.activity.prereqsDone', {
+                done: finishedDeps,
+                total: task.blocked_by.length,
+                defaultValue: '{{done}} of {{total}} prerequisites done',
+              })}
+            </span>
+          )}
         </div>
       )}
 

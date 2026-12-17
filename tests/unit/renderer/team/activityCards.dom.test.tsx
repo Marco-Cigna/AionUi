@@ -110,3 +110,18 @@ describe('TaskCard expand (overflow-driven)', () => {
     expect(screen.queryByTestId('activity-task-expand')).toBeNull();
   });
 });
+
+describe('MessageCard read state', () => {
+  it('tags unread messages', () => {
+    stubMetrics(10, 60);
+    render(<MessageCard message={message({ read: false })} identity={identity} />);
+    expect(screen.getByText('Unread')).toBeInTheDocument();
+  });
+
+  it('leaves read messages untagged', () => {
+    stubMetrics(10, 60);
+    render(<MessageCard message={message({ read: true })} identity={identity} />);
+    expect(screen.queryByText('Read')).toBeNull();
+    expect(screen.queryByText('Unread')).toBeNull();
+  });
+});

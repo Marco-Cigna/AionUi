@@ -3,11 +3,18 @@ import { createInstance } from 'i18next';
 import teamStrings from '@/renderer/services/i18n/locales/en-US/team.json';
 import type { ITeamSlotWork, ITeamTaskItem } from '@/common/types/team/teamTypes';
 import {
+  getAgentTone,
+  withWorkerActivity,
+  workerActivityStatus,
   getTaskDisplay,
   getTeamMemberStatus,
+  isStalledTask,
   memberStatusColor,
   mergeBoardTask,
+  needsLeadAttention,
   shortTaskId,
+  STALL_AFTER_MS,
+  type TaskDisplay,
 } from '@/renderer/pages/team/efficiency/teamBoardState';
 import {
   formatTeamStatusSummary,
@@ -20,6 +27,7 @@ import {
   DEFAULT_EFFICIENCY_SETTINGS,
   DEFAULT_ROLE_TEMPLATES,
   normalizeEfficiencySettings,
+  suggestLeadFallback,
   suggestMaxWorkers,
   TEAM_PRESETS,
   templateModelKey,
@@ -45,11 +53,8 @@ describe('teamSlashCommands', () => {
       backend: 'codex',
       model: undefined,
     });
-    expect(parseLeadTeamSlashCommand('/lead gemini gemini-2.5-pro')).toEqual({
-      type: 'lead',
-      backend: 'gemini',
-      model: 'gemini-2.5-pro',
-    });
+    expect(parseLeadTeamSlashCommand('/lead gemini gemini-2.5-pro')).toBeNull();
+    expect(TEAM_LEAD_SLASH_COMMANDS.find((command) => command.name === 'lead')?.hint).not.toContain('gemini');
 
     // Native ACP slash commands & plain text must return null so they pass through untouched.
     expect(parseLeadTeamSlashCommand('/compact')).toBeNull();
@@ -57,6 +62,15 @@ describe('teamSlashCommands', () => {
     expect(parseLeadTeamSlashCommand('/lead')).toBeNull();
     expect(parseLeadTeamSlashCommand('/lead unknown-backend')).toBeNull();
     expect(parseLeadTeamSlashCommand('Build the feature')).toBeNull();
+  });
+
+  it('switches the Lead to Antigravity with a default or explicitly selected model', () => {
+    expect(parseLeadTeamSlashCommand('/lead antigravity')).toMatchObject({ type: 'lead', backend: 'antigravity' });
+    expect(parseLeadTeamSlashCommand('/lead antigravity gemini-4-carbon-medium')).toEqual({
+      type: 'lead',
+      backend: 'antigravity',
+      model: 'gemini-4-carbon-medium',
+    });
   });
 
   it('formats token counts and zero-token status summaries cleanly', async () => {
@@ -251,9 +265,32 @@ describe('team board execution states', () => {
 
   it('classifies review tasks by dependencies and executing turn', () => {
     const blockedTask = { ...task, unresolved_dependencies: { prerequisite: 'deleted' as const } };
-    expect(getTaskDisplay(blockedTask, new Set(), work, 'active').bucket).toBe('blocked');
+    const elsewhere = { ...work, active_task_id: 'other' };
+    expect(getTaskDisplay(blockedTask, new Set(), elsewhere, 'active').bucket).toBe('blocked');
     expect(getTaskDisplay(task, new Set(), work, 'active').bucket).toBe('running');
-    expect(getTaskDisplay(task, new Set(), { ...work, active_task_id: 'other' }, 'active').bucket).toBe('waiting');
+    expect(getTaskDisplay(task, new Set(), elsewhere, 'active').bucket).toBe('waiting');
+  });
+
+  it('keeps an executing task running and reports the prerequisites still open', () => {
+    const withOpen = { ...task, blocked_by: ['done-dep', 'open-dep'] };
+    expect(getTaskDisplay(withOpen, new Set(['done-dep']), work, 'active')).toEqual({
+      bucket: 'running',
+      openPrerequisites: ['open-dep'],
+    });
+  });
+
+  it('still surfaces an approval on an executing task with open prerequisites', () => {
+    const withOpen = { ...task, blocked_by: ['open-dep'] };
+    expect(getTaskDisplay(withOpen, new Set(), work, 'approval').state).toBe('approval');
+  });
+
+  it('shows open prerequisites as blocked when no turn is executing the task', () => {
+    const withOpen = { ...task, blocked_by: ['open-dep'] };
+    const idle = { ...work, state: 'idle' as const, active_task_id: null };
+    expect(getTaskDisplay(withOpen, new Set(), idle, 'idle')).toEqual({
+      bucket: 'blocked',
+      openPrerequisites: ['open-dep'],
+    });
   });
 
   it('keeps dated quota waits visible and preserves human approval priority', () => {
@@ -280,5 +317,123 @@ describe('team board execution states', () => {
 
   it('disambiguates short task references when the suffix is shared', () => {
     expect(shortTaskId('a0abcdef0', ['a0abcdef0', 'a1abcdef0'])).toBe('0abcdef0');
+  });
+});
+
+describe('team board attention rules', () => {
+  const task: ITeamTaskItem = {
+    id: 'task',
+    team_id: 'team',
+    subject: 'Build release',
+    owner: 'worker',
+    status: 'in_progress',
+    blocked_by: [],
+    blocks: [],
+    created_at: 0,
+    updated_at: 0,
+  };
+  const assigned: TaskDisplay = { bucket: 'waiting', state: 'assigned' };
+
+  it.each(['testing', 'checking', 'resource'] as const)(
+    'protects a worker with a %s check from stall alerts',
+    (state) => {
+      const live = { phase: 'checking', queued: 0, checks: [{ state, task_id: task.id }] };
+      const display = withWorkerActivity(assigned, task, live, undefined, true, 180000, false);
+      expect(workerActivityStatus('idle', live)).toBe(state);
+      expect(display).toMatchObject({ state, bucket: state === 'resource' ? 'waiting' : 'running' });
+      expect(needsLeadAttention(task, display, 'idle', 180000)).toBe(false);
+    }
+  );
+
+  it('does not assign a test to another task or obscure approval requests', () => {
+    const live = { phase: 'checking', queued: 0, checks: [{ state: 'testing' as const, task_id: 'other' }] };
+    expect(workerActivityStatus('approval', live)).toBe('approval');
+    const display = withWorkerActivity(assigned, task, live, undefined, false, 180000, false);
+    expect(display.state).toBe('assigned');
+    expect(isStalledTask(task, display, 'idle', 180000)).toBe(false);
+  });
+
+  it('requires confirmed inactivity after the most recent progress or idle transition', () => {
+    const live = { phase: 'assigned', queued: 0, last_progress_at: 130000 };
+    const work = { idle_since_ms: 150000 } as ITeamSlotWork;
+    const stalled = (time: number, locked = false) =>
+      isStalledTask(task, withWorkerActivity(assigned, task, live, work, true, time, locked), 'idle', time);
+    expect(stalled(200000)).toBe(false);
+    expect(stalled(210000, true)).toBe(false);
+    expect(stalled(210000)).toBe(true);
+  });
+
+  it('distinguishes detached verification from idle work and surfaces exhausted repairs', () => {
+    const running = getTaskDisplay({ ...task, verification: 'verifying' }, new Set());
+    expect(running).toEqual({ bucket: 'running', state: 'verifying' });
+    expect(isStalledTask(task, running, 'idle', STALL_AFTER_MS)).toBe(false);
+    const attention = getTaskDisplay({ ...task, status: 'pending', verification: 'escalated' }, new Set());
+    expect(needsLeadAttention(task, attention, undefined, 0)).toBe(true);
+  });
+
+  it('flags an idle owner still holding an in-progress task after a minute', () => {
+    expect(isStalledTask(task, assigned, 'idle', STALL_AFTER_MS)).toBe(true);
+    expect(needsLeadAttention(task, assigned, 'idle', STALL_AFTER_MS)).toBe(true);
+  });
+
+  it('does not flag a fresh assignment, a busy owner, or an unowned task', () => {
+    expect(isStalledTask(task, assigned, 'idle', STALL_AFTER_MS - 1)).toBe(false);
+    expect(isStalledTask(task, assigned, 'active', STALL_AFTER_MS)).toBe(false);
+    expect(isStalledTask({ ...task, owner: undefined }, assigned, 'idle', STALL_AFTER_MS)).toBe(false);
+  });
+
+  it('sends failed turns and model limits to the Lead but leaves approvals to the user', () => {
+    expect(needsLeadAttention(task, { bucket: 'waiting', state: 'failed' }, 'failed', 0)).toBe(true);
+    expect(needsLeadAttention(task, { bucket: 'waiting', state: 'quota' }, 'quota', 0)).toBe(true);
+    expect(needsLeadAttention(task, { bucket: 'waiting', state: 'approval' }, 'approval', 0)).toBe(false);
+  });
+
+  it.each([
+    ['active', false, 'success'],
+    ['approval', false, 'danger'],
+    ['failed', false, 'danger'],
+    ['quota', false, 'warning'],
+    ['paused', false, 'warning'],
+    ['idle', true, 'warning'],
+    ['starting', false, 'info'],
+    ['idle', false, 'neutral'],
+    ['dormant', false, 'neutral'],
+  ] as const)('gives a %s agent (stalled: %s) the %s tone', (status, stalled, tone) => {
+    expect(getAgentTone(status, stalled)).toBe(tone);
+  });
+});
+
+describe('Lead fallback suggestion', () => {
+  it('excludes Gemini CLI from Lead presets and ignores legacy Gemini CLI fallback settings', () => {
+    for (const preset of TEAM_PRESETS) {
+      const lead = preset.slots.find((slot) => slot.role === 'leader');
+      expect(lead?.preferredBackends).toContain('antigravity');
+      expect(lead?.preferredBackends).not.toContain('gemini');
+    }
+    const legacy = { fallback_lead_backend: ' Gemini ', fallback_lead_model: 'gemini-pro' };
+    expect(normalizeEfficiencySettings(legacy)).toMatchObject({
+      fallback_lead_backend: null,
+      fallback_lead_model: null,
+    });
+    expect(suggestLeadFallback('codex', legacy)).toEqual({ backend: 'claude' });
+  });
+
+  it('moves a Claude Lead to Codex and lets the backend pick the model when nothing is configured', () => {
+    expect(suggestLeadFallback('claude', {})).toEqual({ backend: 'codex' });
+  });
+
+  it('never pairs a fallback model with a provider the user did not choose', () => {
+    expect(suggestLeadFallback('claude', { fallback_lead_model: 'opus' })).toEqual({ backend: 'codex' });
+  });
+
+  it('uses the configured fallback provider and model together', () => {
+    const configured = { fallback_lead_backend: 'antigravity', fallback_lead_model: 'gemini-4-carbon-medium' };
+    expect(suggestLeadFallback('codex', configured)).toEqual({
+      backend: 'antigravity',
+      model: 'gemini-4-carbon-medium',
+    });
+    expect(suggestLeadFallback('codex', { fallback_lead_backend: ' claude ', fallback_lead_model: ' ' })).toEqual({
+      backend: 'claude',
+    });
   });
 });

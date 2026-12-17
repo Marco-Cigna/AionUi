@@ -1,4 +1,14 @@
 {
+  "operations": {
+    "live": "زنده",
+    "last": "آخرین فعالیت",
+    "check": "بررسی پس‌زمینه",
+    "tool": "فراخوانی ابزار",
+    "updated": "به‌روزرسانی",
+    "error": "به‌روزرسانی ممکن نیست",
+    "empty": "نشست فعالی وجود ندارد",
+    "waiting": "در انتظار سرپرست"
+  },
   "sider": {
     "title": "تیم‌ها",
     "createTeam": "تیم جدید",
@@ -188,7 +198,9 @@
       "message": "پیام",
       "idle_notification": "اعلان بی‌کاری",
       "shutdown_request": "درخواست توقف"
-    }
+    },
+    "prereqsDone": "{{done}} از {{total}} پیش‌نیاز انجام شده",
+    "openTasks": "وظایف باز"
   },
   "efficiency": {
     "dispatchMetrics": "{{started}} از {{total}} کار آغاز شد · میانگین انتظار {{seconds}} ثانیه · {{limits}} مورد محدودیت ظرفیت",
@@ -201,6 +213,9 @@
     "heldBy": "در اختیار {{owner}}",
     "unknownDispatch": "Dispatch settings unavailable",
     "memberState": {
+      "testing": "در حال اجرای آزمون‌ها",
+      "checking": "در حال اجرای بررسی‌ها",
+      "resource": "در انتظار منبع",
       "blocked": "مسدود",
       "quota": "سقف مصرف مدل",
       "pending": "Pending",
@@ -214,9 +229,16 @@
       "active": "Running",
       "completed": "Completed",
       "failed": "Failed",
-      "dormant": "Asleep"
+      "dormant": "Asleep",
+      "stalled": "متوقف‌مانده"
     },
     "taskState": {
+      "verifying": "در حال بررسی تصویر لحظه‌ای",
+      "verified": "تأیید شد",
+      "repair": "اصلاح در صف است",
+      "escalated": "نیاز به بازبینی سرپرست",
+      "testing": "در حال اجرای آزمون‌ها",
+      "checking": "در حال اجرای بررسی‌ها",
       "quota": "سقف مصرف مدل",
       "resource": "در انتظار منبع",
       "approval": "Awaiting approval",
@@ -224,7 +246,8 @@
       "assigned": "Assigned",
       "queued": "Queued",
       "starting": "Starting",
-      "failed": "Last turn failed"
+      "failed": "Last turn failed",
+      "stalled": "متوقف‌مانده"
     },
     "dependency": {
       "deleted": "Deleted",
@@ -275,6 +298,35 @@
       "retryPrompt": "Check task {{id}} and propose a retry or reassignment. Preserve any pending approval.",
       "askRecovery": "Ask Lead about recovery",
       "taskUnavailable": "This task is no longer available on the board."
+    },
+    "needsLead": "نیازمند سرپرست",
+    "usageBtn": "مصرف",
+    "elapsedMinutes": "{{minutes}} دقیقه",
+    "elapsedHours": "{{hours}} ساعت و {{minutes}} دقیقه",
+    "elapsedDays": "{{days}} روز",
+    "lockTooltip": "قفل {{resource}} را در اختیار دارد",
+    "lockIdleTooltip": "در حالت بیکار قفل {{resource}} را در اختیار دارد",
+    "viewWorkerSession": "برای دیدن نشست کلیک کنید",
+    "contextUsage": "{{used}} از {{total}} زمینه مصرف شده",
+    "waitingOn": "در انتظار {{ids}}",
+    "openPrerequisites": "{{open}} از {{total}} پیش‌نیاز هنوز باز است",
+    "showAllDone": "نمایش همه ({{count}})",
+    "showLatestDone": "فقط موارد اخیر",
+    "statusTooltip": "وضعیت تیم (بدون مصرف توکن)",
+    "subview": {
+      "label": "نما"
+    },
+    "graph": {
+      "folded": "{{count}} پیش‌نیاز پایان‌یافته",
+      "expandFold": "نمایش",
+      "legend": "راهنما",
+      "openEdge": "پیش‌نیاز هنوز باز است",
+      "hiddenFinished": "{{count}} مورد پایان‌یافته پنهان شد",
+      "hideFinished": "پنهان کردن پایان‌یافته‌ها",
+      "showAll": "نمایش همه",
+      "empty": "هیچ وظیفه بازی وجود ندارد.",
+      "noLinks": "هیچ‌کدام از این وظایف به دیگری وابسته نیست.",
+      "independent": "وظایف مستقل"
     }
   }
 }

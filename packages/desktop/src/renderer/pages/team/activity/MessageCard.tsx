@@ -75,11 +75,12 @@ const MessageCard: React.FC<Props> = ({ message, identity }) => {
               {t(`team.activity.msgType.${message.msg_type}`, { defaultValue: message.msg_type })}
             </Tag>
           )}
-          <Tag size='small' color={message.read ? 'green' : 'orange'}>
-            {message.read
-              ? t('team.activity.read', { defaultValue: 'Read' })
-              : t('team.activity.unread', { defaultValue: 'Unread' })}
-          </Tag>
+          {/* Nearly every message ends up read, so only the exception gets a tag. */}
+          {!message.read && (
+            <Tag size='small' color='orange'>
+              {t('team.activity.unread', { defaultValue: 'Unread' })}
+            </Tag>
+          )}
         </span>
       </div>
 

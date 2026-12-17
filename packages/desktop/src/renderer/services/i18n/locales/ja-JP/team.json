@@ -1,4 +1,14 @@
 {
+  "operations": {
+    "live": "ライブ",
+    "last": "最終アクティビティ",
+    "check": "バックグラウンドチェック",
+    "tool": "ツール呼び出し",
+    "updated": "更新時刻",
+    "error": "更新できません",
+    "empty": "実行中のセッションなし",
+    "waiting": "リーダーの対応待ち"
+  },
   "sider": {
     "title": "Teams",
     "createTeam": "New Team",
@@ -188,7 +198,9 @@
       "message": "メッセージ",
       "idle_notification": "アイドル通知",
       "shutdown_request": "停止リクエスト"
-    }
+    },
+    "prereqsDone": "前提タスク {{total}} 件中 {{done}} 件が完了",
+    "openTasks": "未完了のタスク"
   },
   "efficiency": {
     "dispatchMetrics": "開始済み {{started}}/{{total}} 件 · 平均待機 {{seconds}} 秒 · 利用制限 {{limits}} 件",
@@ -201,6 +213,9 @@
     "heldBy": "使用中：{{owner}}",
     "unknownDispatch": "Dispatch settings unavailable",
     "memberState": {
+      "testing": "テスト実行中",
+      "checking": "チェック実行中",
+      "resource": "リソース待ち",
       "blocked": "ブロック中",
       "quota": "モデルの利用上限",
       "pending": "Pending",
@@ -214,9 +229,16 @@
       "active": "Running",
       "completed": "Completed",
       "failed": "Failed",
-      "dormant": "Asleep"
+      "dormant": "Asleep",
+      "stalled": "停滞"
     },
     "taskState": {
+      "verifying": "スナップショットを検証中",
+      "verified": "検証済み",
+      "repair": "修正待ち",
+      "escalated": "リーダーの確認が必要",
+      "testing": "テスト実行中",
+      "checking": "チェック実行中",
       "quota": "モデルの利用上限",
       "resource": "リソース待ち",
       "approval": "Awaiting approval",
@@ -224,7 +246,8 @@
       "assigned": "Assigned",
       "queued": "Queued",
       "starting": "Starting",
-      "failed": "Last turn failed"
+      "failed": "Last turn failed",
+      "stalled": "停滞"
     },
     "dependency": {
       "deleted": "Deleted",
@@ -275,6 +298,35 @@
       "retryPrompt": "Check task {{id}} and propose a retry or reassignment. Preserve any pending approval.",
       "askRecovery": "Ask Lead about recovery",
       "taskUnavailable": "This task is no longer available on the board."
+    },
+    "needsLead": "リーダーの対応が必要",
+    "usageBtn": "使用量",
+    "elapsedMinutes": "{{minutes}} 分",
+    "elapsedHours": "{{hours}} 時間 {{minutes}} 分",
+    "elapsedDays": "{{days}} 日",
+    "lockTooltip": "{{resource}} のロックを保持中",
+    "lockIdleTooltip": "アイドル中も {{resource}} のロックを保持中",
+    "viewWorkerSession": "クリックでセッションを表示",
+    "contextUsage": "コンテキスト使用量 {{used}} / {{total}}",
+    "waitingOn": "{{ids}} を待機中",
+    "openPrerequisites": "前提タスク {{total}} 件中 {{open}} 件が未完了",
+    "showAllDone": "すべて表示（{{count}}）",
+    "showLatestDone": "最新のみ表示",
+    "statusTooltip": "チームの状態（トークンを消費しません）",
+    "subview": {
+      "label": "表示"
+    },
+    "graph": {
+      "folded": "完了した前提タスク {{count}} 件",
+      "expandFold": "展開する",
+      "legend": "凡例",
+      "openEdge": "前提タスクが未完了",
+      "hiddenFinished": "完了タスク {{count}} 件を非表示",
+      "hideFinished": "完了を非表示",
+      "showAll": "すべて表示",
+      "empty": "未完了のタスクはありません。",
+      "noLinks": "これらのタスクの間に依存関係はありません。",
+      "independent": "独立したタスク"
     }
   }
 }

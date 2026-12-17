@@ -1,4 +1,14 @@
 {
+  "operations": {
+    "live": "Live",
+    "last": "Last activity",
+    "check": "Background check",
+    "tool": "Tool call",
+    "updated": "Updated",
+    "error": "Refresh unavailable",
+    "empty": "No active session",
+    "waiting": "Waiting for the Lead"
+  },
   "sider": {
     "title": "Teams",
     "createTeam": "New Team",
@@ -188,7 +198,9 @@
       "message": "Message",
       "idle_notification": "Idle notice",
       "shutdown_request": "Shutdown request"
-    }
+    },
+    "prereqsDone": "{{done}} of {{total}} prerequisites done",
+    "openTasks": "Open tasks"
   },
   "branding": {
     "menu": "Customize",
@@ -261,6 +273,12 @@
       "missing": "Missing"
     },
     "taskState": {
+      "verifying": "Verifying snapshot",
+      "verified": "Verified",
+      "repair": "Repair queued",
+      "escalated": "Needs Lead review",
+      "testing": "Running tests",
+      "checking": "Running checks",
       "quota": "Model limit",
       "resource": "Waiting for resource",
       "approval": "Awaiting approval",
@@ -268,9 +286,13 @@
       "assigned": "Assigned",
       "queued": "Queued",
       "starting": "Starting",
-      "failed": "Last turn failed"
+      "failed": "Last turn failed",
+      "stalled": "Stalled"
     },
     "memberState": {
+      "testing": "Running tests",
+      "checking": "Running checks",
+      "resource": "Waiting for resource",
       "blocked": "Blocked",
       "quota": "Model limit",
       "pending": "Pending",
@@ -284,7 +306,8 @@
       "active": "Running",
       "completed": "Completed",
       "failed": "Failed",
-      "dormant": "Asleep"
+      "dormant": "Asleep",
+      "stalled": "Stalled"
     },
     "unassigned": "Unassigned",
     "readOnlySession": "Read-only worker session",
@@ -334,7 +357,8 @@
     "subview": {
       "board": "Board",
       "graph": "Graph",
-      "activity": "Activity"
+      "activity": "Activity",
+      "label": "View"
     },
     "drawer": {
       "retryPrompt": "Check task {{id}} and propose a retry or reassignment. Preserve any pending approval.",
@@ -401,6 +425,32 @@
       "mcpAllowlist": "Allowed MCP servers (comma-separated)",
       "templateModelsFor": "Models for workers running on",
       "templateModelsHint": "Agent-specific models win. An \"All agents\" model is used only if the worker's agent offers it. Leave blank to keep the worker's own model."
+    },
+    "needsLead": "Needs the Lead",
+    "usageBtn": "Usage",
+    "elapsedMinutes": "{{minutes}} min",
+    "elapsedHours": "{{hours}} h {{minutes}} min",
+    "elapsedDays": "{{days}} d",
+    "lockTooltip": "Holds the {{resource}} lock",
+    "lockIdleTooltip": "Holds the {{resource}} lock while idle",
+    "viewWorkerSession": "Click to view the session",
+    "contextUsage": "{{used}} of {{total}} context used",
+    "waitingOn": "Waiting on {{ids}}",
+    "openPrerequisites": "{{open}} of {{total}} prerequisites still open",
+    "showAllDone": "Show all ({{count}})",
+    "showLatestDone": "Show latest only",
+    "statusTooltip": "Team status (uses no tokens)",
+    "graph": {
+      "folded": "{{count}} finished prerequisites",
+      "expandFold": "Show them",
+      "legend": "Legend",
+      "openEdge": "Prerequisite still open",
+      "hiddenFinished": "{{count}} finished hidden",
+      "hideFinished": "Hide finished",
+      "showAll": "Show all",
+      "empty": "No open tasks.",
+      "noLinks": "None of these tasks depend on each other.",
+      "independent": "Independent tasks"
     }
   }
 }

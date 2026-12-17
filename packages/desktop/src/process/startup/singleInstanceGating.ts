@@ -19,3 +19,13 @@
 export function shouldRegisterBackendStartup(gotTheLock: boolean): boolean {
   return gotTheLock === true;
 }
+
+/** Coalesce launches while the old instance still owns the lock and is cleaning up. */
+export function createQuitRelaunch(relaunch: (args: string[]) => void) {
+  let queued = false;
+  return (args: string[], deepLink?: string): void => {
+    if (queued) return;
+    relaunch(deepLink ? [...args, deepLink] : args);
+    queued = true;
+  };
+}

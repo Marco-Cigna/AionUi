@@ -1,0 +1,180 @@
+.strip {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  overflow-x: auto;
+  flex-shrink: 0;
+}
+
+.chip {
+  box-sizing: border-box;
+  display: flex;
+  flex: 1 1 140px;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 140px;
+  max-width: 280px;
+  padding: 6px 10px 7px;
+  border: 1px solid var(--color-border-2);
+  border-radius: 10px;
+  background: var(--color-bg-1);
+}
+
+.chip[data-tone='danger'] {
+  border-color: rgba(var(--danger-6), 0.7);
+}
+
+.chip[data-tone='warning'] {
+  border-color: rgba(var(--warning-6), 0.7);
+}
+
+.chip[data-dormant='true'] {
+  opacity: 0.75;
+}
+
+[data-tone='success'] {
+  --tone: rgb(var(--success-6));
+}
+
+[data-tone='warning'] {
+  --tone: rgb(var(--warning-6));
+}
+
+[data-tone='danger'] {
+  --tone: rgb(var(--danger-6));
+}
+
+[data-tone='info'] {
+  --tone: rgb(var(--arcoblue-6));
+}
+
+[data-tone='neutral'] {
+  --tone: var(--color-text-3);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 22px;
+}
+
+.dot {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--tone);
+}
+
+.crown {
+  flex-shrink: 0;
+  color: rgb(var(--gold-6));
+  line-height: 0;
+}
+
+.name {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-1);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nameButton {
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.nameButton:hover {
+  text-decoration: underline;
+}
+
+.nameButton:focus-visible,
+.task:focus-visible {
+  outline: 2px solid rgb(var(--primary-6));
+  outline-offset: 1px;
+}
+
+.headEnd {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 2px;
+  margin-inline-start: auto;
+}
+
+.lock {
+  display: inline-flex;
+  color: var(--color-text-2);
+}
+
+.lock[data-idle='true'] {
+  color: rgb(var(--warning-6));
+}
+
+.status {
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--color-text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.statusLabel {
+  font-weight: 600;
+  color: var(--tone);
+}
+
+.chip[data-tone='neutral'] .statusLabel {
+  color: var(--color-text-2);
+}
+
+.taskLine {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.task {
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--color-text-1);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.task:hover {
+  text-decoration: underline;
+}
+
+.more {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--color-text-2);
+}
+
+.context {
+  margin-top: 2px;
+}
+
+.add {
+  display: flex;
+  align-items: center;
+}
+
+.foreignLocks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}

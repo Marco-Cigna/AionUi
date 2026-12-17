@@ -418,6 +418,20 @@ export type TTeamTurnUsageRecord = {
 };
 
 export type TTeamUsageSummary = {
+  live_workers?: Record<
+    string,
+    {
+      phase: string;
+      queued: number;
+      active_task?: string;
+      last_progress_at?: number;
+      activity?: string;
+      check_since?: number;
+      checks?: { state: 'resource' | 'checking' | 'testing'; task_id?: string | null }[];
+      retry_at?: number;
+      locks?: string[];
+    }
+  >;
   scheduling?: { assignments: number; started: number; total_start_delay_ms: number; quota_incidents: number };
   team_id: string;
   totals: TTeamUsageAggregate;
@@ -491,6 +505,7 @@ export type TTeamSleepAgentResponse = {
 
 /** Read-only task for the team activity view (matches backend TeamTaskResponse; no metadata). */
 export type ITeamTaskItem = {
+  verification?: 'verifying' | 'repair' | 'escalated' | 'verified';
   unresolved_dependencies?: Record<string, 'open' | 'deleted' | 'missing'>;
   id: string;
   team_id: string;

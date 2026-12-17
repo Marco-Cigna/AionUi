@@ -27,7 +27,7 @@ export const TEAM_LEAD_SLASH_COMMANDS: SlashCommandItem[] = [
     description: 'Switch the Lead provider/model with automatic state.md handoff (e.g. /lead codex)',
     kind: 'builtin',
     source: 'builtin',
-    hint: '<claude|codex|gemini> [model]',
+    hint: '<claude|codex|antigravity> [model]',
     selectionBehavior: 'insert',
   },
   {
@@ -61,7 +61,7 @@ export const TEAM_LEAD_SLASH_COMMANDS: SlashCommandItem[] = [
   },
 ];
 
-const SUPPORTED_LEAD_BACKENDS = new Set(['claude', 'codex', 'gemini', 'aionrs', 'opencode']);
+const SUPPORTED_LEAD_BACKENDS = new Set(['claude', 'codex', 'antigravity', 'aionrs', 'opencode']);
 
 /**
  * Parses a zero-token Lead team slash command from user input.

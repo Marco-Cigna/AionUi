@@ -134,7 +134,7 @@ const TeamTaskDetailDrawer: React.FC<Props> = ({
           </div>
           {task.description ? (
             <div>
-              <div className='text-11px uppercase tracking-wider text-t-tertiary mb-6px font-600'>
+              <div className='text-11px uppercase tracking-wider text-t-secondary mb-6px font-600'>
                 {t('team.efficiency.drawer.description', { defaultValue: 'Description' })}
               </div>
               <div className='rounded-8px bg-fill-2 p-10px whitespace-pre-wrap text-t-primary'>{task.description}</div>
@@ -143,13 +143,13 @@ const TeamTaskDetailDrawer: React.FC<Props> = ({
 
           {task.contract ? (
             <div>
-              <div className='text-11px uppercase tracking-wider text-t-tertiary mb-6px font-600'>
+              <div className='text-11px uppercase tracking-wider text-t-secondary mb-6px font-600'>
                 {t('team.efficiency.drawer.contract', { defaultValue: 'Task Contract' })}
               </div>
-              <div className='grid grid-cols-[112px_minmax(0,1fr)] gap-x-10px gap-y-6px rounded-8px border border-solid border-border-2 p-10px text-12px'>
+              <div className='grid grid-cols-[112px_minmax(0,1fr)] gap-x-10px gap-y-6px rounded-8px border border-solid border-arco-2 p-10px text-12px'>
                 {task.contract.objective ? (
                   <>
-                    <div className='text-t-tertiary'>
+                    <div className='text-t-secondary'>
                       {t('team.efficiency.drawer.objective', { defaultValue: 'Objective' })}
                     </div>
                     <div className='text-t-primary'>{task.contract.objective}</div>
@@ -157,7 +157,7 @@ const TeamTaskDetailDrawer: React.FC<Props> = ({
                 ) : null}
                 {task.contract.owned_paths && task.contract.owned_paths.length > 0 ? (
                   <>
-                    <div className='text-t-tertiary'>
+                    <div className='text-t-secondary'>
                       {t('team.efficiency.drawer.ownedPaths', { defaultValue: 'Owned paths' })}
                     </div>
                     <div className='text-t-primary font-mono text-11px'>{task.contract.owned_paths.join(', ')}</div>
@@ -165,7 +165,7 @@ const TeamTaskDetailDrawer: React.FC<Props> = ({
                 ) : null}
                 {task.contract.do_not_touch && task.contract.do_not_touch.length > 0 ? (
                   <>
-                    <div className='text-t-tertiary'>
+                    <div className='text-t-secondary'>
                       {t('team.efficiency.drawer.doNotTouch', { defaultValue: 'Do not touch' })}
                     </div>
                     <div className='text-t-primary font-mono text-11px'>{task.contract.do_not_touch.join(', ')}</div>
@@ -173,7 +173,7 @@ const TeamTaskDetailDrawer: React.FC<Props> = ({
                 ) : null}
                 {task.contract.acceptance_criteria && task.contract.acceptance_criteria.length > 0 ? (
                   <>
-                    <div className='text-t-tertiary'>
+                    <div className='text-t-secondary'>
                       {t('team.efficiency.drawer.acceptance', { defaultValue: 'Acceptance' })}
                     </div>
                     <ul className='m-0 pl-16px text-t-primary'>
@@ -185,7 +185,7 @@ const TeamTaskDetailDrawer: React.FC<Props> = ({
                 ) : null}
                 {task.contract.required_checks && task.contract.required_checks.length > 0 ? (
                   <>
-                    <div className='text-t-tertiary'>
+                    <div className='text-t-secondary'>
                       {t('team.efficiency.drawer.checks', { defaultValue: 'Checks' })}
                     </div>
                     <div className='text-t-primary font-mono text-11px'>
@@ -199,13 +199,13 @@ const TeamTaskDetailDrawer: React.FC<Props> = ({
 
           {task.blocked_by.length > 0 || task.blocks.length > 0 ? (
             <div>
-              <div className='text-11px uppercase tracking-wider text-t-tertiary mb-6px font-600'>
+              <div className='text-11px uppercase tracking-wider text-t-secondary mb-6px font-600'>
                 {t('team.efficiency.drawer.dependencies', { defaultValue: 'Dependencies' })}
               </div>
               <div className='flex flex-col gap-6px text-12px'>
                 {task.blocked_by.length > 0 ? (
                   <div className='flex items-center gap-6px flex-wrap'>
-                    <span className='text-t-tertiary'>
+                    <span className='text-t-secondary'>
                       {t('team.efficiency.drawer.blockedBy', { defaultValue: 'Blocked by:' })}
                     </span>
                     {task.blocked_by.map((dep) => (
@@ -221,7 +221,7 @@ const TeamTaskDetailDrawer: React.FC<Props> = ({
                 ) : null}
                 {task.blocks.length > 0 ? (
                   <div className='flex items-center gap-6px flex-wrap'>
-                    <span className='text-t-tertiary'>
+                    <span className='text-t-secondary'>
                       {t('team.efficiency.drawer.blocks', { defaultValue: 'Blocks:' })}
                     </span>
                     {task.blocks.map((dep) => (
@@ -237,7 +237,7 @@ const TeamTaskDetailDrawer: React.FC<Props> = ({
 
           <div>
             <div className='flex items-center justify-between mb-6px'>
-              <span className='text-11px uppercase tracking-wider text-t-tertiary font-600'>
+              <span className='text-11px uppercase tracking-wider text-t-secondary font-600'>
                 {t('team.efficiency.drawer.resultMd', { defaultValue: 'Result (result.md)' })}
               </span>
               <Button
@@ -258,7 +258,7 @@ const TeamTaskDetailDrawer: React.FC<Props> = ({
                 {resultData.content}
               </div>
             ) : (
-              <div className='rounded-8px border border-dashed border-border-2 p-12px'>
+              <div className='rounded-8px border border-dashed border-arco-2 p-12px'>
                 <Empty
                   description={
                     <Typography.Text type='secondary' className='text-12px'>

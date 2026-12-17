@@ -6,11 +6,12 @@
 }
 
 .layout {
+  box-sizing: border-box;
   display: grid;
   height: 100%;
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(380px, 1fr) minmax(440px, 1fr);
+  grid-template-rows: minmax(560px, 1fr) minmax(440px, 1fr);
   gap: 12px;
   padding: 12px;
   overflow: auto;
@@ -25,82 +26,36 @@
   }
 }
 
-.roster {
-  container-type: inline-size;
-}
-
-.leadNode {
-  width: min(100%, 280px);
-  margin-inline: auto;
-}
-
-.workerNodes {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
-  gap: 0;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  border-inline-start: 1px solid var(--color-border-3);
-}
-
-.workerNodes > li {
-  position: relative;
+/* Left column: status, agents and the view fill the height; only the view itself scrolls. */
+.main {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   min-width: 0;
-  padding: 14px 4px 8px;
-  border-top: 1px solid var(--color-border-3);
+  min-height: 0;
 }
 
-.workerNodes > li::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  inset-inline-start: 50%;
-  height: 14px;
-  border-inline-start: 1px solid var(--color-border-3);
+.content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 280px;
+  overflow: hidden;
+  border: 1px solid var(--color-border-2);
+  border-radius: 10px;
+  background: var(--color-bg-1);
 }
 
-.leadNode:has(+ .workerNodes)::after {
-  content: '';
-  display: block;
-  height: 16px;
-  width: 1px;
-  margin-inline: auto;
-  background: var(--color-border-3);
+.viewBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--color-border-2);
 }
 
-@container (max-width: 410px) {
-  .leadNode {
-    margin-inline: 0;
-  }
-
-  .leadNode:has(+ .workerNodes)::after {
-    margin-inline-start: 12px;
-  }
-
-  .leadNode + .workerNodes {
-    grid-template-columns: minmax(0, 1fr);
-    margin-inline-start: 12px;
-    padding: 0;
-    padding-inline-start: 14px;
-    border: 0;
-    border-inline-start: 1px solid var(--color-border-3);
-    border-radius: 0;
-  }
-
-  .leadNode + .workerNodes > li {
-    padding: 0 0 8px;
-    border-top: 0;
-  }
-
-  .leadNode + .workerNodes > li::before {
-    content: '';
-    position: absolute;
-    inset-inline-start: -14px;
-    top: 18px;
-    width: 14px;
-    height: 0;
-    border-inline-start: 0;
-    border-top: 1px solid var(--color-border-3);
-  }
+.viewBody {
+  position: relative;
+  flex: 1;
+  min-height: 0;
 }

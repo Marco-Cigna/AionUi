@@ -1,4 +1,14 @@
 {
+  "operations": {
+    "live": "Live",
+    "last": "Letzte Aktivität",
+    "check": "Hintergrundprüfung",
+    "tool": "Werkzeugaufruf",
+    "updated": "Aktualisiert",
+    "error": "Aktualisierung fehlgeschlagen",
+    "empty": "Keine aktive Sitzung",
+    "waiting": "Warten auf die Teamleitung"
+  },
   "sider": {
     "title": "Teams",
     "createTeam": "Neues Team",
@@ -188,7 +198,9 @@
       "message": "Nachricht",
       "idle_notification": "Leerlaufhinweis",
       "shutdown_request": "Stopp-Anfrage"
-    }
+    },
+    "prereqsDone": "{{done}} von {{total}} Voraussetzungen erledigt",
+    "openTasks": "Offene Aufgaben"
   },
   "efficiency": {
     "dispatchMetrics": "{{started}}/{{total}} Aufträge gestartet · mittlere Wartezeit {{seconds}} s · {{limits}} Kapazitätsengpässe",
@@ -201,6 +213,9 @@
     "heldBy": "Belegt durch {{owner}}",
     "unknownDispatch": "Dispatch settings unavailable",
     "memberState": {
+      "testing": "Tests laufen",
+      "checking": "Prüfungen laufen",
+      "resource": "Wartet auf Ressource",
       "blocked": "Blockiert",
       "quota": "Modelllimit",
       "pending": "Pending",
@@ -214,9 +229,16 @@
       "active": "Running",
       "completed": "Completed",
       "failed": "Failed",
-      "dormant": "Asleep"
+      "dormant": "Asleep",
+      "stalled": "Stockt"
     },
     "taskState": {
+      "verifying": "Snapshot wird geprüft",
+      "verified": "Geprüft",
+      "repair": "Korrektur vorgemerkt",
+      "escalated": "Prüfung durch Teamleitung nötig",
+      "testing": "Tests laufen",
+      "checking": "Prüfungen laufen",
       "quota": "Modelllimit",
       "resource": "Wartet auf Ressource",
       "approval": "Awaiting approval",
@@ -224,7 +246,8 @@
       "assigned": "Assigned",
       "queued": "Queued",
       "starting": "Starting",
-      "failed": "Last turn failed"
+      "failed": "Last turn failed",
+      "stalled": "Stockt"
     },
     "dependency": {
       "deleted": "Deleted",
@@ -275,6 +298,35 @@
       "retryPrompt": "Check task {{id}} and propose a retry or reassignment. Preserve any pending approval.",
       "askRecovery": "Ask Lead about recovery",
       "taskUnavailable": "This task is no longer available on the board."
+    },
+    "needsLead": "Braucht den Teamleiter",
+    "usageBtn": "Nutzung",
+    "elapsedMinutes": "{{minutes}} Min.",
+    "elapsedHours": "{{hours}} Std. {{minutes}} Min.",
+    "elapsedDays": "{{days}} T.",
+    "lockTooltip": "Hält die Sperre {{resource}}",
+    "lockIdleTooltip": "Hält die Sperre {{resource}}, obwohl untätig",
+    "viewWorkerSession": "Klicken, um die Sitzung anzusehen",
+    "contextUsage": "{{used}} von {{total}} Kontext belegt",
+    "waitingOn": "Wartet auf {{ids}}",
+    "openPrerequisites": "{{open}} von {{total}} Voraussetzungen noch offen",
+    "showAllDone": "Alle anzeigen ({{count}})",
+    "showLatestDone": "Nur die neuesten",
+    "statusTooltip": "Teamstatus (verbraucht keine Tokens)",
+    "subview": {
+      "label": "Ansicht"
+    },
+    "graph": {
+      "folded": "{{count}} erledigte Voraussetzungen",
+      "expandFold": "Anzeigen",
+      "legend": "Legende",
+      "openEdge": "Voraussetzung noch offen",
+      "hiddenFinished": "{{count}} erledigte ausgeblendet",
+      "hideFinished": "Erledigte ausblenden",
+      "showAll": "Alle anzeigen",
+      "empty": "Keine offenen Aufgaben.",
+      "noLinks": "Keine dieser Aufgaben hängt von einer anderen ab.",
+      "independent": "Unabhängige Aufgaben"
     }
   }
 }
