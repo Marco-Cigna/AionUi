@@ -9,32 +9,32 @@ Evidence from the "Jeg Team" (Lead on Opus, Developer and Play-tester on Sonnet,
 Reviewer on Codex, Researcher on Gemini, Pack Scout on Haiku), from the app
 database and the Lead's own audit:
 
-| Driver | Evidence | Root cause (AionCore v0.2.2) |
-|---|---|---|
-| History growth | The Claude members re-read ~400M tokens of history in 5 days and wrote 1.6M. The Developer ran 747 turns at 200–360k context (~155M). | Each member is one long-lived conversation. Nothing ever compacts or rotates it, so every turn costs the whole history. |
-| Idle wakes of the Lead | 95 `idle_notification` mails, 61 from the Developer. About 26% of the Lead's usage. | `scheduler/state.rs` `mark_idle` writes an idle mail to the Lead after **every** teammate turn. `event_loop.rs` `finalize_scheduler_turn` then sends a wake signal. The prompt says "don't react", but waking the Lead already costs a full context read. |
-| Lead as the hub | 65 Lead→Developer and 27 Developer→Lead messages (replies average ~2k characters). 36% of the Lead's usage came from teammate and system mails. | The prompt tells the Lead to chain all dependent work by hand ("wait for A's idle_notification, then dispatch B"). The `blocked_by`/`blocks` fields on tasks are never used to dispatch work automatically. |
-| Delivery failures | A dropped message costs three turns: a pause notice, a resend from the Lead, and the teammate waking again. The Codex member dropped every message. | Delivery retries report each failure to the Lead (`DeliveryFailureNotification`). Codex delivery is broken. |
-| Polling | 400+ shell calls by the Developer to check whether a build or test had finished, plus monitor loops. | No way to run a process and get woken once when it exits. |
-| Heavy context | ~18 MB of screenshots in the Play-tester's history. | Images go into the conversation, not into files. |
+| Driver                 | Evidence                                                                                                                                            | Root cause (AionCore v0.2.2)                                                                                                                                                                                                                              |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| History growth         | The Claude members re-read ~400M tokens of history in 5 days and wrote 1.6M. The Developer ran 747 turns at 200–360k context (~155M).               | Each member is one long-lived conversation. Nothing ever compacts or rotates it, so every turn costs the whole history.                                                                                                                                   |
+| Idle wakes of the Lead | 95 `idle_notification` mails, 61 from the Developer. About 26% of the Lead's usage.                                                                 | `scheduler/state.rs` `mark_idle` writes an idle mail to the Lead after **every** teammate turn. `event_loop.rs` `finalize_scheduler_turn` then sends a wake signal. The prompt says "don't react", but waking the Lead already costs a full context read. |
+| Lead as the hub        | 65 Lead→Developer and 27 Developer→Lead messages (replies average ~2k characters). 36% of the Lead's usage came from teammate and system mails.     | The prompt tells the Lead to chain all dependent work by hand ("wait for A's idle_notification, then dispatch B"). The `blocked_by`/`blocks` fields on tasks are never used to dispatch work automatically.                                               |
+| Delivery failures      | A dropped message costs three turns: a pause notice, a resend from the Lead, and the teammate waking again. The Codex member dropped every message. | Delivery retries report each failure to the Lead (`DeliveryFailureNotification`). Codex delivery is broken.                                                                                                                                               |
+| Polling                | 400+ shell calls by the Developer to check whether a build or test had finished, plus monitor loops.                                                | No way to run a process and get woken once when it exits.                                                                                                                                                                                                 |
+| Heavy context          | ~18 MB of screenshots in the Play-tester's history.                                                                                                 | Images go into the conversation, not into files.                                                                                                                                                                                                          |
 
 ## 2. How your two pool repos do it
 
 `forge-to-fabric-portlab` and `eutility-dashboard` share one design. eutility's is more mature: it has
 usage accounting and resume.
 
-| Concern | Pool repos | AionUi Teams today |
-|---|---|---|
-| Worker context | **New context for each task** (`codex exec --ephemeral`). A revision resumes the same session only when a fingerprint of the task, route, worktree and CLI matches (ADR 0100). | One permanent conversation per member, across unrelated jobs. |
-| Completion signal | The coordinator launches `assign` as a background command and is notified **once**, when the process exits. | The Lead is woken by an idle mail after every teammate turn. |
-| Work hand-off | `task.md` contract with fixed headings: owned paths, interfaces, acceptance criteria, expected handoff. Workers get references, not dumps. | Free-form chat messages. |
-| Result | `result.md` with a fixed handoff format. The coordinator reads the file and the diff. | ~2k-character chat replies that end up in the Lead's history. |
-| Dependencies | A plan DAG. A task can't be assigned until its dependencies are integrated. Owned paths can't overlap. There's a concurrency limit. | The Lead orders work by hand in chat. |
-| Model choice | Routing per task, decided while planning: cheap routes for mechanical work, strong ones for complex work. The model never spends a call on classifying. | A fixed model per member. |
-| Non-LLM work | "Don't start coding agents just to run tests." Tests run as processes (pytest-xdist), outside the agents. | Agents run and poll builds themselves. |
-| Worker tools | Web search, sub-agents, MCP, browser and plugins are switched off. | Every member gets every MCP server and skill. |
-| Cache friendliness | A stable protocol prefix first, then the task data. | The wake payload (task board and so on) is rebuilt every turn. |
-| Accounting | Per-launch usage records and `feature-report` (eutility). portlab has none. | None per member or per task (your fork shows only per-session usage). |
+| Concern            | Pool repos                                                                                                                                                                     | AionUi Teams today                                                    |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
+| Worker context     | **New context for each task** (`codex exec --ephemeral`). A revision resumes the same session only when a fingerprint of the task, route, worktree and CLI matches (ADR 0100). | One permanent conversation per member, across unrelated jobs.         |
+| Completion signal  | The coordinator launches `assign` as a background command and is notified **once**, when the process exits.                                                                    | The Lead is woken by an idle mail after every teammate turn.          |
+| Work hand-off      | `task.md` contract with fixed headings: owned paths, interfaces, acceptance criteria, expected handoff. Workers get references, not dumps.                                     | Free-form chat messages.                                              |
+| Result             | `result.md` with a fixed handoff format. The coordinator reads the file and the diff.                                                                                          | ~2k-character chat replies that end up in the Lead's history.         |
+| Dependencies       | A plan DAG. A task can't be assigned until its dependencies are integrated. Owned paths can't overlap. There's a concurrency limit.                                            | The Lead orders work by hand in chat.                                 |
+| Model choice       | Routing per task, decided while planning: cheap routes for mechanical work, strong ones for complex work. The model never spends a call on classifying.                        | A fixed model per member.                                             |
+| Non-LLM work       | "Don't start coding agents just to run tests." Tests run as processes (pytest-xdist), outside the agents.                                                                      | Agents run and poll builds themselves.                                |
+| Worker tools       | Web search, sub-agents, MCP, browser and plugins are switched off.                                                                                                             | Every member gets every MCP server and skill.                         |
+| Cache friendliness | A stable protocol prefix first, then the task data.                                                                                                                            | The wake payload (task board and so on) is rebuilt every turn.        |
+| Accounting         | Per-launch usage records and `feature-report` (eutility). portlab has none.                                                                                                    | None per member or per task (your fork shows only per-session usage). |
 
 What the pool repos got wrong, so it's not repeated here:
 
@@ -70,12 +70,12 @@ properties into the team runtime itself, so any team gets them without per-repo 
 Today a team is a fixed set of role members (Developer, Play-tester, Researcher, …), each with
 one permanent conversation. The new model:
 
-| Part | What it is | Lifetime |
-|---|---|---|
-| **Lead** | Plans, writes contracts, reviews, talks to the user. Sonnet-class by default. | Permanent seat; its session rotates at the context budget (2.2). |
-| **Worker pool** | 1…N generalist slots. Each picks up any ready task and gets a fresh session for it. | The pool grows with the number of ready tasks, up to `max_workers`, and shrinks when idle (4.3). |
-| **Reviewer** (optional) | Independent review gate, ideally on a different model. Never reviews its own work. | Spawned for tasks with `requires_review: true`. |
-| **Specialist** (rare) | Only when permissions or tools differ: a researcher with web access, a release manager allowed to push. | Spawned for tasks of its kind. |
+| Part                    | What it is                                                                                              | Lifetime                                                                                         |
+| ----------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| **Lead**                | Plans, writes contracts, reviews, talks to the user. Sonnet-class by default.                           | Permanent seat; its session rotates at the context budget (2.2).                                 |
+| **Worker pool**         | 1…N generalist slots. Each picks up any ready task and gets a fresh session for it.                     | The pool grows with the number of ready tasks, up to `max_workers`, and shrinks when idle (4.3). |
+| **Reviewer** (optional) | Independent review gate, ideally on a different model. Never reviews its own work.                      | Spawned for tasks with `requires_review: true`.                                                  |
+| **Specialist** (rare)   | Only when permissions or tools differ: a researcher with web access, a release manager allowed to push. | Spawned for tasks of its kind.                                                                   |
 
 **The Lead is the user's only contact.** The team has one chat, with the Lead. Workers, the
 reviewer and specialists have no chat input. Their sessions can be opened read-only, and they report
@@ -91,6 +91,7 @@ only to the Lead.
   - Stop a task, approve, give OK.
 
 Why:
+
 - Messages typed straight to a worker today (`user → JEG Developer` in the mailbox) bypass the plan.
 - The Lead loses track of state and ends up re-reading to catch up.
 - Two people end up steering one worker.
@@ -101,14 +102,14 @@ and it isn't woken by idle notices (1.1).
 **Role templates replace role assistants.** A template holds what a role assistant held
 (prompt, rules, skills, MCP allowlist, default model and effort), keyed by task `kind`:
 
-| `kind` | Typical template |
-|---|---|
-| `implement` | Project rules, code tools, model by `task_class` |
-| `test` | Test runner via `team_run_check`, screenshot-to-file, bounded logs |
-| `fix` | Same as `implement`, plus the failing evidence attached |
-| `research` | Web or MCP access, read-only workspace |
-| `review` | Read-only, diff plus `result.md`, a different model where possible |
-| `release` | Push or publish rights, needs user confirmation |
+| `kind`      | Typical template                                                   |
+| ----------- | ------------------------------------------------------------------ |
+| `implement` | Project rules, code tools, model by `task_class`                   |
+| `test`      | Test runner via `team_run_check`, screenshot-to-file, bounded logs |
+| `fix`       | Same as `implement`, plus the failing evidence attached            |
+| `research`  | Web or MCP access, read-only workspace                             |
+| `review`    | Read-only, diff plus `result.md`, a different model where possible |
+| `release`   | Push or publish rights, needs user confirmation                    |
 
 Existing role assistants (JEG Developer, Play-tester, …) are imported as templates, so no
 setup work is lost.
@@ -160,6 +161,7 @@ New behaviour sits behind team settings so it can be sent upstream as opt-in PRs
   - `always` (today's behaviour).
 
   When the teammate already messaged the Lead that turn, never write a separate idle mail.
+
 - 1.2 **"Team settled" signal.** Wake the Lead once, when every teammate is idle and
   nothing is queued, instead of after each teammate's turn.
 - 1.3 **Batch wakes.** Hold Background-priority work for a short window (3–10 s,
@@ -176,7 +178,7 @@ usage in the JEG data.
 
 ### Phase 2: Bounded context (the biggest saving)
 
-- 2.1 **Sessions scoped to a task.** When a worker starts a *new* task, start a fresh backend session. Its prefix is the role
+- 2.1 **Sessions scoped to a task.** When a worker starts a _new_ task, start a fresh backend session. Its prefix is the role
   prompt, then the team protocol, then the task contract, then pointers to the files
   the member needs. Follow-ups on the same task resume the same session, gated by a fingerprint check like ADR 0100.
   This works the same for Claude, Codex, Gemini and any other ACP backend, because it's only a choice of session.
@@ -220,7 +222,7 @@ re-read cost per turn falls about 5–10×.
   no longer goes through the Lead. Tasks with `requires_review: true` go to the reviewer first. The Lead
   is woken only with the review verdict, a failure, a blocker, or "all done".
 - 3.2 **Model and effort per task.** Tasks carry `task_class` (`mechanical | standard |
-  complex`). The role template names a model per class and per provider (for example Haiku for mechanical,
+complex`). The role template names a model per class and per provider (for example Haiku for mechanical,
   Sonnet for complex). The Lead picks the class while planning, never with an extra classification call. Reasoning effort is set per route,
   defaulting to medium or high, never max.
 - 3.3 **`team_run_check` tool.** It runs a build, test or command as a background process, ends the
@@ -272,6 +274,7 @@ re-read cost per turn falls about 5–10×.
 
   The default is a Sonnet-class Lead, and `max_workers` is suggested from the CPU and RAM
   (builds are the usual bottleneck).
+
 - 6.5 **Role template editor.** Edit a template's prompt, skills, MCP allowlist and default model. This
   reuses the assistant editor, so a template is an assistant with a `kind`.
 - 6.6 **Lead-only chat.**
@@ -290,6 +293,7 @@ The Lead can run on Claude, Codex or Gemini. You can switch it between them at a
 provider's native commands in the Lead chat.
 
 What exists today:
+
 - ACP agents advertise their commands. The chat's `/` menu shows them (`useSlashCommands`,
   `common/chat/slash/`).
 - AionCore passes native commands straight to the agent (`WorkSource::UserCommand`).
@@ -321,6 +325,7 @@ What exists today:
 
   Cost of a switch: one handoff turn plus a fresh ~15–25k-token session. That's far cheaper than
   carrying a long history.
+
 - 7.4 **Provider-neutral project rules.**
   - The Lead's role template is the same text for every provider.
   - Project rules should live in one file that every provider reads. Recommended: AGENTS.md as the
@@ -338,24 +343,24 @@ What exists today:
 
 ## 5. Order and rough size
 
-| Step | Repo | Size | Saving |
-|---|---|---|---|
-| 0.1–0.2 Fork, toolchain, local bundling | both | S | — (enabler) |
-| 0.3–0.4 Usage records and baseline | AionCore | M | needed to prove the gains |
-| 1.1–1.2 Idle policy and settled signal | AionCore | S | high |
-| 1.4 Quiet retries and Codex delivery fix | AionCore | M | medium |
-| 2.1 Sessions scoped to a task | AionCore | M | **highest** |
-| 2.2 Context budget and rotation | AionCore | M | high |
-| 3.3 `team_run_check` | AionCore | S–M | medium |
-| 2.3–2.4, 3.1 Results files, contracts, auto-dispatch | AionCore | M–L | high |
-| 3.0, 3.5, 4.3 Task kinds, worker slots, no-overlap rule, elastic pool | AionCore | M–L | high (speed and cost) |
-| 3.6 Pause and resume | AionCore + AionUi | S | control |
-| 6.4–6.7 Presets, template editor, Lead-only chat, task and slot view | AionUi | M–L | usability |
-| 7.1–7.2 Lead native and team commands | AionUi (+ small AionCore) | S–M | usability, saves Lead turns |
-| 7.3–7.6 Lead provider switching, shared rules, limit banner | both | M | resilience to plan limits |
-| 4.x Lean members | AionCore | M | medium |
-| 5.x Prompts | AionCore | S | medium |
-| 6.1–6.3 Efficiency panel, Lead reset, settings | AionUi | M | usability |
+| Step                                                                  | Repo                      | Size | Saving                      |
+| --------------------------------------------------------------------- | ------------------------- | ---- | --------------------------- |
+| 0.1–0.2 Fork, toolchain, local bundling                               | both                      | S    | — (enabler)                 |
+| 0.3–0.4 Usage records and baseline                                    | AionCore                  | M    | needed to prove the gains   |
+| 1.1–1.2 Idle policy and settled signal                                | AionCore                  | S    | high                        |
+| 1.4 Quiet retries and Codex delivery fix                              | AionCore                  | M    | medium                      |
+| 2.1 Sessions scoped to a task                                         | AionCore                  | M    | **highest**                 |
+| 2.2 Context budget and rotation                                       | AionCore                  | M    | high                        |
+| 3.3 `team_run_check`                                                  | AionCore                  | S–M  | medium                      |
+| 2.3–2.4, 3.1 Results files, contracts, auto-dispatch                  | AionCore                  | M–L  | high                        |
+| 3.0, 3.5, 4.3 Task kinds, worker slots, no-overlap rule, elastic pool | AionCore                  | M–L  | high (speed and cost)       |
+| 3.6 Pause and resume                                                  | AionCore + AionUi         | S    | control                     |
+| 6.4–6.7 Presets, template editor, Lead-only chat, task and slot view  | AionUi                    | M–L  | usability                   |
+| 7.1–7.2 Lead native and team commands                                 | AionUi (+ small AionCore) | S–M  | usability, saves Lead turns |
+| 7.3–7.6 Lead provider switching, shared rules, limit banner           | both                      | M    | resilience to plan limits   |
+| 4.x Lean members                                                      | AionCore                  | M    | medium                      |
+| 5.x Prompts                                                           | AionCore                  | S    | medium                      |
+| 6.1–6.3 Efficiency panel, Lead reset, settings                        | AionUi                    | M    | usability                   |
 
 Suggested milestones:
 
