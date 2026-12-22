@@ -1,4 +1,6 @@
 import { ipcBridge } from '@/common';
+import { localFileRef } from '@/common/types/chatFile';
+import { ExternalFileButton } from './ExternalFileButton';
 import { joinPath } from '@/common/chat/chatLib';
 import { LoadingTwo } from '@icon-park/react';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -65,7 +67,11 @@ const LocalImageView: React.FC<{
         <span>{alt}</span>
       </span>
     );
-  return <img src={url} alt={alt} className={className} />;
+  return (
+    <ExternalFileButton file={localFileRef(absolutePath)}>
+      <img src={url} alt={alt} className={className} />
+    </ExternalFileButton>
+  );
 };
 
 export default LocalImageView;

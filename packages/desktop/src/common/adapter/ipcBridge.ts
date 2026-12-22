@@ -887,6 +887,8 @@ export const fs = {
   // for tabs that cannot be previewed (oversized, unsupported), including
   // explorer-opened files that deliberately carry no file_path.
   openSystem: httpPost<void, { file: ChatFileRef }>('/api/fs/open-system'),
+  // Ordinary clicks require a type check on the resolved target, even for symlinks.
+  openPreviewFile: httpPost<void, { file: ChatFileRef }>('/api/fs/open-preview'),
   listWorkspaceFiles: withResponseMap(
     httpPost<Array<RawWorkspaceFlatFile>, { root: string }>('/api/fs/list'),
     fromBackendWorkspaceFlatFiles

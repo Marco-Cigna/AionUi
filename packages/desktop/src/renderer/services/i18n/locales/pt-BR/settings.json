@@ -354,6 +354,8 @@
   "groupAbout": "Outros",
   "agentIdleTimeout": "Tempo Limite de Ociosidade do Agente (min)",
   "agentIdleTimeoutDesc": "Encerra processos de agente ociosos após este tempo para liberar memória",
+  "openExternally": "Abrir links e arquivos em aplicativos externos",
+  "openExternallyDesc": "Use o navegador padrão para links da web e os aplicativos padrão para arquivos PNG e HTML.",
   "previewTextSizeLimit": "Limite de tamanho da pré-visualização (MB)",
   "previewTextSizeLimitDesc": "Arquivos de texto maiores que isso abrem com um aviso em vez do conteúdo. Aplica-se somente às novas abas.",
   "gemini": "Gemini CLI",

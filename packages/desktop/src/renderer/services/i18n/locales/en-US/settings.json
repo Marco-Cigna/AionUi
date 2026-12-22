@@ -354,6 +354,8 @@
   "groupAbout": "Other",
   "agentIdleTimeout": "Agent Idle Timeout (min)",
   "agentIdleTimeoutDesc": "Kill idle agent processes after this duration to free memory",
+  "openExternally": "Open links and files externally",
+  "openExternallyDesc": "Use your default browser for web links and your default apps for PNG and HTML files.",
   "previewTextSizeLimit": "Preview Size Limit (MB)",
   "previewTextSizeLimitDesc": "Text files larger than this open with a notice instead of content. Applies to newly opened tabs only.",
   "gemini": "Gemini CLI",

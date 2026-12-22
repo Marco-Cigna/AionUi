@@ -45,6 +45,8 @@ const safeDecodeURIComponent = (value: string): string => {
 
 export type LocalFileLinkReference = {
   filePath: string;
+  /** Present when filePath is relative to an Explorer project root. */
+  projectEntryId?: string;
   rawReference: string;
   line?: number;
   column?: number;

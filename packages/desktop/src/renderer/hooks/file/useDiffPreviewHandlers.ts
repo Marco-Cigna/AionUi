@@ -34,6 +34,7 @@ export const useDiffPreviewHandlers = ({ diffText, display_name, file_path, titl
     (_file: FileChangeItem) => {
       const { contentType, editable, language } = getFileTypeInfo(display_name);
       void launchPreview({
+        fileClick: true,
         relativePath: file_path || display_name,
         file_name: display_name,
         title,

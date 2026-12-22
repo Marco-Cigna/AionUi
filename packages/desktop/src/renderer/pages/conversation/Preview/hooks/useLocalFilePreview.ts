@@ -4,7 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { localFileRef } from '@/common/types/chatFile';
+import { localFileRef, projectFileRef } from '@/common/types/chatFile';
+import { tryOpenExternalFile } from '@/renderer/utils/ui/externalOpen';
 import type { LocalFileLinkReference } from '@/renderer/components/Markdown/markdownUtils';
 import { getContentTypeByExtension } from '@/renderer/pages/conversation/Preview/fileUtils';
 import { usePreviewContext } from '@/renderer/pages/conversation/Preview/context/PreviewContext';
@@ -35,7 +36,12 @@ export const useLocalFilePreview = (workspace?: string) => {
       // Upgraded before anything else uses it: the same file opened from the
       // explorer carries a project ref, so without this the two entry points would
       // produce two tabs for one file, and this one would get no change signals.
-      const fileRef = await upgradeFileRef(localFileRef(file_path), getCurrentProject());
+      const source = reference?.projectEntryId
+        ? projectFileRef(reference.projectEntryId, file_path)
+        : localFileRef(file_path);
+      if (reference?.line == null && (await tryOpenExternalFile(source))) return;
+      const fileRef = await upgradeFileRef(source, getCurrentProject());
+      const absolutePath = source.kind === 'project' ? undefined : file_path;
 
       try {
         // Shared gate: applies the size ceiling, reads content only when the file
@@ -51,7 +57,7 @@ export const useLocalFilePreview = (workspace?: string) => {
             title: fileName,
             file_name: fileName,
             fileRef,
-            file_path,
+            file_path: absolutePath,
             workspace,
             language: getPreviewLanguage(fileName),
             targetLine: reference?.line,
@@ -74,7 +80,7 @@ export const useLocalFilePreview = (workspace?: string) => {
             title: fileName,
             file_name: fileName,
             fileRef,
-            file_path,
+            file_path: absolutePath,
             workspace,
             language: getPreviewLanguage(fileName),
             targetLine: reference?.line,

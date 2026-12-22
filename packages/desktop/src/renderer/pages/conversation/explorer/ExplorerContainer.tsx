@@ -40,6 +40,7 @@ import { projectFileRef } from '@/common/types/chatFile';
 import type { ChatFileRef } from '@/common/types/chatFile';
 import type { FileOrFolderItem } from '@/renderer/utils/file/fileTypes';
 import { resolvePreviewPayload } from '@/renderer/utils/file/previewPayload';
+import { tryOpenExternalFile } from '@/renderer/utils/ui/externalOpen';
 
 import { ExplorerPanel } from './ExplorerPanel';
 import {
@@ -207,6 +208,7 @@ export const ExplorerContainer: React.FC<ExplorerContainerProps> = ({ projectId 
   // can stay open at once.
   const handleOpenFile = async (peId: string, relativePath: string): Promise<void> => {
     try {
+      if (await tryOpenExternalFile(projectFileRef(peId, relativePath))) return;
       const { content, contentType, metadata } = await buildExplorerPreviewPayload(peId, relativePath);
       openPreview(content, contentType, metadata);
     } catch (e) {

@@ -19,6 +19,7 @@ const { systemInfoMock, updateSystemInfoMock, restartMock, showOpenMock, message
     showOpenMock: vi.fn(),
     messageInfoMock: vi.fn(),
     configServiceMock: {
+      subscribe: vi.fn(() => () => {}),
       get: vi.fn(() => undefined),
       set: vi.fn(() => Promise.resolve()),
       setLocal: vi.fn(),
@@ -273,6 +274,14 @@ describe('SystemModalContent directory settings', () => {
 
     expect(await screen.findByDisplayValue('640')).toBeInTheDocument();
     expect(await screen.findByDisplayValue('9')).toBeInTheDocument();
+  });
+
+  it('defaults to external opening on desktop and saves the switch immediately', async () => {
+    renderContent();
+    const toggle = await screen.findByRole('switch', { name: 'settings.openExternally' });
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(toggle);
+    await waitFor(() => expect(configServiceMock.set).toHaveBeenCalledWith('system.openExternally', false));
   });
 
   it('does not fall back to legacy configService ACP timeout keys', async () => {

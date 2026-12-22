@@ -354,6 +354,8 @@
   "groupAbout": "Autres",
   "agentIdleTimeout": "Délai d'inactivité de l'agent (min)",
   "agentIdleTimeoutDesc": "Arrêter les processus d'agent inactifs après cette durée pour libérer de la mémoire",
+  "openExternally": "Ouvrir les liens et fichiers dans des applications externes",
+  "openExternallyDesc": "Ouvrir les liens web dans le navigateur par défaut et les fichiers PNG et HTML dans leurs applications par défaut.",
   "previewTextSizeLimit": "Limite de taille d'aperçu (Mo)",
   "previewTextSizeLimitDesc": "Les fichiers texte plus volumineux s'ouvrent avec un message au lieu du contenu. S'applique uniquement aux nouveaux onglets.",
   "gemini": "Gemini CLI",

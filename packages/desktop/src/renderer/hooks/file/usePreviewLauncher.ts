@@ -6,6 +6,7 @@
 
 import { joinPath } from '@/common/chat/chatLib';
 import { localFileRef } from '@/common/types/chatFile';
+import { tryOpenExternalFile } from '@/renderer/utils/ui/externalOpen';
 import type { PreviewContentType } from '@/common/types/office/preview';
 import { useConversationContextSafe } from '@/renderer/hooks/context/ConversationContext';
 import { usePreviewContext } from '@/renderer/pages/conversation/Preview';
@@ -18,6 +19,8 @@ import { useCallback, useState } from 'react';
  * 预览启动选项 / Preview launch options
  */
 interface PreviewLaunchOptions {
+  /** Only file-name clicks follow the system preference. Explicit preview/diff actions stay in-app. */
+  fileClick?: boolean;
   /** 相对工作区路径 / Workspace-relative path */
   relativePath?: string;
   /** 备用路径（如绝对路径）/ Fallback path (absolute or provided path) */
@@ -61,6 +64,7 @@ export const usePreviewLauncher = () => {
    */
   const launchPreview = useCallback(
     async ({
+      fileClick,
       relativePath,
       originalPath,
       file_name,
@@ -76,12 +80,21 @@ export const usePreviewLauncher = () => {
 
       // 路径解析 / Path resolution
       // 优先使用工作区 + 相对路径拼接绝对路径 / Prefer workspace + relative path to build absolute path
-      const absolutePath = workspace && relativePath ? joinPath(workspace, relativePath) : undefined;
+      const absolutePath =
+        relativePath && /^(?:[A-Za-z]:[\\/]|\/)/.test(relativePath)
+          ? relativePath
+          : workspace && relativePath
+            ? joinPath(workspace, relativePath)
+            : undefined;
       const resolvedPath = absolutePath || originalPath || relativePath || undefined;
       // Backend-host absolute path (agent workspace file, no pe identity) → a Local
       // ChatFileRef for content I/O over /api/fs/content. Only when we have an
       // absolute-ish path to read (a bare relativePath can't resolve on the backend).
       const readPath = absolutePath || originalPath;
+      if (fileClick && readPath && (await tryOpenExternalFile(localFileRef(readPath)))) {
+        setLoading(false);
+        return;
+      }
       // Upgraded to a project identity where possible, so a file opened from a tool
       // card and the same file opened from the explorer are one tab, and this one can
       // receive change signals too.

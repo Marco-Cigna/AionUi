@@ -13,10 +13,12 @@
  */
 
 import React from 'react';
-import { cleanup, render, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { InsideFileLink } from '@/renderer/components/media/ExternalFileButton';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const hoisted = vi.hoisted(() => ({
+  openPreviewFile: vi.fn().mockResolvedValue(undefined),
   getImageBase64: vi.fn(() => Promise.resolve<string | null>(null)),
 }));
 
@@ -24,6 +26,7 @@ vi.mock('@/common', () => ({
   __esModule: true,
   ipcBridge: {
     fs: {
+      openPreviewFile: { invoke: hoisted.openPreviewFile },
       getImageBase64: { invoke: hoisted.getImageBase64 },
     },
   },
@@ -33,6 +36,8 @@ import LocalImageView from '@renderer/components/media/LocalImageView';
 import { ConversationProvider } from '@/renderer/hooks/context/ConversationContext';
 
 afterEach(() => {
+  vi.unstubAllGlobals();
+  hoisted.openPreviewFile.mockClear();
   cleanup();
   hoisted.getImageBase64.mockClear();
 });
@@ -45,6 +50,28 @@ const renderInConversation = (workspace: string | undefined, src: string) =>
   );
 
 describe('LocalImageView workspace root from ConversationContext', () => {
+  it('only opens a workspace PNG on an explicit desktop click', async () => {
+    vi.stubGlobal('electronAPI', {});
+    renderInConversation('C:/work', './chart.png');
+    const image = await screen.findByRole('img', { name: 'demo' });
+    expect(hoisted.openPreviewFile).not.toHaveBeenCalled();
+    fireEvent.click(image);
+    expect(hoisted.openPreviewFile).toHaveBeenCalledExactlyOnceWith({
+      file: { kind: 'local', path: 'C:/work/chart.png' },
+    });
+  });
+
+  it('leaves linked images to their parent link', async () => {
+    vi.stubGlobal('electronAPI', {});
+    render(
+      <InsideFileLink.Provider value>
+        <LocalImageView src='/work/chart.png' alt='demo' />
+      </InsideFileLink.Provider>
+    );
+    fireEvent.click(await screen.findByRole('img', { name: 'demo' }));
+    expect(hoisted.openPreviewFile).not.toHaveBeenCalled();
+  });
+
   it('joins a relative src onto the conversation workspace and forwards it as the fs workspace', async () => {
     renderInConversation('/workspace/demo', './material.jpeg');
     await waitFor(() => expect(hoisted.getImageBase64).toHaveBeenCalled());

@@ -354,6 +354,8 @@
   "groupAbout": "其他",
   "agentIdleTimeout": "Agent 空闲超时（分钟）",
   "agentIdleTimeoutDesc": "空闲超过该时长后自动终止 Agent 进程以释放内存",
+  "openExternally": "使用外部应用打开链接和文件",
+  "openExternallyDesc": "使用默认浏览器打开网页链接，使用系统默认应用打开 PNG 和 HTML 文件。",
   "previewTextSizeLimit": "预览大小上限（MB）",
   "previewTextSizeLimitDesc": "超过该大小的文本文件只显示提示、不加载内容。仅对新打开的标签页生效。",
   "gemini": "Gemini CLI",

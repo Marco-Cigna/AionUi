@@ -354,6 +354,8 @@
   "groupAbout": "기타",
   "agentIdleTimeout": "Agent 유휴 시간 초과 (분)",
   "agentIdleTimeoutDesc": "유휴 시간 초과 후 메모리 확보를 위해 Agent 프로세스를 종료합니다",
+  "openExternally": "외부 앱에서 링크 및 파일 열기",
+  "openExternallyDesc": "웹 링크는 기본 브라우저에서, PNG 및 HTML 파일은 기본 앱에서 엽니다.",
   "previewTextSizeLimit": "미리보기 크기 제한 (MB)",
   "previewTextSizeLimitDesc": "이 크기를 넘는 텍스트 파일은 내용을 불러오지 않고 안내만 표시합니다. 새로 연 탭에만 적용됩니다.",
   "gemini": "Gemini",

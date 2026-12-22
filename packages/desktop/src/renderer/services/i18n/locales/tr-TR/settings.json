@@ -354,6 +354,8 @@
   "groupAbout": "Diğer",
   "agentIdleTimeout": "Agent Boşta Kalma Süresi (dk)",
   "agentIdleTimeoutDesc": "Bellek boşaltmak için boşta kalan Agent süreçlerini bu süre sonunda sonlandır",
+  "openExternally": "Bağlantıları ve dosyaları harici uygulamalarda aç",
+  "openExternallyDesc": "Web bağlantıları için varsayılan tarayıcınızı, PNG ve HTML dosyaları için varsayılan uygulamalarınızı kullanın.",
   "previewTextSizeLimit": "Önizleme Boyut Sınırı (MB)",
   "previewTextSizeLimitDesc": "Bu boyutu aşan metin dosyaları içerik yerine bir bildirimle açılır. Yalnızca yeni açılan sekmeler için geçerlidir.",
   "gemini": "Gemini",

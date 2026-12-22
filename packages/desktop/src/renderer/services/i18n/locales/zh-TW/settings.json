@@ -354,6 +354,8 @@
   "groupAbout": "其他",
   "agentIdleTimeout": "Agent 閒置逾時（分鐘）",
   "agentIdleTimeoutDesc": "閒置超過此時長後自動終止 Agent 程序以釋放記憶體",
+  "openExternally": "使用外部應用程式開啟連結和檔案",
+  "openExternallyDesc": "使用預設瀏覽器開啟網頁連結，使用系統預設應用程式開啟 PNG 和 HTML 檔案。",
   "previewTextSizeLimit": "預覽大小上限（MB）",
   "previewTextSizeLimitDesc": "超過該大小的文字檔案只顯示提示、不載入內容。僅對新開啟的標籤頁生效。",
   "gemini": "Gemini",

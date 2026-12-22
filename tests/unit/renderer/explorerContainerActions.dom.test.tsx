@@ -82,6 +82,9 @@ vi.mock('@/renderer/pages/conversation/explorer/ExplorerPanel', () => ({
       <button data-testid='do-open' onClick={() => onOpenFile?.('peA', 'docs/readme.md')}>
         open
       </button>
+      <button data-testid='open-html' onClick={() => onOpenFile?.('peA', 'docs/report.html')}>
+        report
+      </button>
       <button data-testid='do-add-to-chat' onClick={() => onAddToChat?.('peA', 'src/main.ts', 'main.ts', true)}>
         add
       </button>
@@ -114,6 +117,7 @@ const showOpen = vi.fn();
 const copyFiles = vi.fn();
 const readContent = vi.fn();
 const getContentMetadata = vi.fn();
+const openPreviewFile = vi.hoisted(() => vi.fn());
 vi.mock('@/common', () => ({
   ipcBridge: {
     project: {
@@ -122,6 +126,7 @@ vi.mock('@/common', () => ({
       removeFolder: { invoke: (p: unknown) => removeFolder(p) },
     },
     fs: {
+      openPreviewFile: { invoke: openPreviewFile },
       copyFilesToProject: { invoke: (p: unknown) => copyFiles(p) },
       copyAbsolutePath: { invoke: (p: { pe_id: string; relative_path: string }) => copyAbsolutePath(p) },
       readContent: { invoke: (p: unknown) => readContent(p) },
@@ -194,6 +199,7 @@ beforeEach(() => {
   }
 });
 afterEach(() => {
+  vi.unstubAllGlobals();
   cleanup();
   vi.restoreAllMocks();
 });
@@ -244,6 +250,19 @@ describe('ExplorerContainer attach/remove', () => {
     renderIt();
     await clickAdd();
     await waitFor(() => expect(Message.error).toHaveBeenCalledWith('conversation.explorer.attachFailed'));
+  });
+
+  it('opens HTML by project identity without reading its content on desktop', async () => {
+    vi.stubGlobal('electronAPI', {});
+    renderIt();
+    fireEvent.click(await screen.findByTestId('open-html'));
+    await waitFor(() =>
+      expect(openPreviewFile).toHaveBeenCalledWith({
+        file: { kind: 'project', pe_id: 'peA', relative_path: 'docs/report.html' },
+      })
+    );
+    expect(readContent).not.toHaveBeenCalled();
+    expect(openPreview).not.toHaveBeenCalled();
   });
 
   it('opens a selected file in preview via /content by ChatFileRef (pe_id + relative_path, no absolute path)', async () => {

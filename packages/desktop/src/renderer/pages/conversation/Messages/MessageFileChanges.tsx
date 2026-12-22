@@ -47,6 +47,7 @@ const MessageFileChanges: React.FC<MessageFileChangesProps> = ({
       const { contentType, editable, language } = getFileTypeInfo(fileInfo.file_name);
 
       void launchPreview({
+        fileClick: true,
         relativePath: fileInfo.fullPath,
         file_name: fileInfo.file_name,
         contentType,

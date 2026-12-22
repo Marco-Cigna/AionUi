@@ -12,19 +12,16 @@ import rehypeRaw from 'rehype-raw';
 // Import KaTeX CSS to make it available in the document
 import 'katex/dist/katex.min.css';
 
-import { openExternalUrl } from '@/renderer/utils/platform';
-import { parseHttpUrl } from '@/renderer/utils/url';
-import { useOptionalPreviewContext } from '@/renderer/pages/conversation/Preview/context/PreviewContext';
+import { useConversationContextSafe } from '@/renderer/hooks/context/ConversationContext';
 import classNames from 'classnames';
-import React, { useCallback, useMemo } from 'react';
-import { useTranslation } from 'react-i18next';
+import React, { useMemo } from 'react';
 import { convertLatexDelimiters } from '@renderer/utils/chat/latexDelimiters';
 import LocalImageView from '@renderer/components/media/LocalImageView';
 import CodeBlock from './CodeBlock';
-import LocalFileLink from './LocalFileLink';
+import { MarkdownLink } from './MarkdownLink';
 import ShadowView from './ShadowView';
 import { DEFAULT_REHYPE_PLUGINS, MARKDOWN_REMARK_PLUGINS, MarkdownTable, MarkdownTd } from './markdownComponents';
-import { resolveLocalFileLinkPath, resolveLocalFileLinkReference } from './markdownUtils';
+import { resolveLocalFileLinkPath } from './markdownUtils';
 import type { LocalFileLinkReference } from './markdownUtils';
 
 const isLocalFilePath = (src: string): boolean => {
@@ -46,8 +43,7 @@ type MarkdownViewProps = {
 
 const MarkdownView: React.FC<MarkdownViewProps> = React.memo(
   ({ hiddenCodeCopyButton, codeStyle, className, onRef, onLocalFileLink, allowHtml, children: childrenProp }) => {
-    const { t } = useTranslation();
-    const preview = useOptionalPreviewContext();
+    const workspace = useConversationContextSafe()?.workspace;
 
     const normalizedChildren = useMemo(() => {
       if (typeof childrenProp === 'string') {
@@ -57,26 +53,6 @@ const MarkdownView: React.FC<MarkdownViewProps> = React.memo(
       }
       return childrenProp;
     }, [childrenProp]);
-
-    const handleLinkClick = useCallback(
-      (e: React.MouseEvent<HTMLAnchorElement>) => {
-        e.preventDefault();
-        e.stopPropagation();
-        const href = (e.currentTarget as HTMLAnchorElement).href;
-        if (!href) return;
-        // Prefer the built-in browser tab for http(s) links; fall back to the
-        // system browser for other schemes or when no Preview panel is available.
-        const httpUrl = parseHttpUrl(href);
-        if (httpUrl && preview) {
-          preview.openBrowserTab(httpUrl);
-          return;
-        }
-        openExternalUrl(href).catch((error: unknown) => {
-          console.error(t('messages.openLinkFailed'), error);
-        });
-      },
-      [t, preview]
-    );
 
     // Memoize components so React preserves component identity across re-renders.
     // Without this, every streaming update creates new function references → React
@@ -96,21 +72,13 @@ const MarkdownView: React.FC<MarkdownViewProps> = React.memo(
             diagramPanZoom
           />
         ),
-        a: ({ node: _node, ...rest }: Record<string, unknown>) => {
-          const anchorProps = rest as React.AnchorHTMLAttributes<HTMLAnchorElement>;
-          const rawHref = typeof anchorProps.href === 'string' ? anchorProps.href : '';
-          const localFileReference = resolveLocalFileLinkReference(rawHref);
-          if (localFileReference) {
-            return (
-              <LocalFileLink reference={localFileReference} onOpen={onLocalFileLink}>
-                {anchorProps.children}
-              </LocalFileLink>
-            );
-          }
-          return (
-            <a {...anchorProps} href={anchorProps.href} target='_blank' rel='noreferrer' onClick={handleLinkClick} />
-          );
-        },
+        a: ({ node: _node, ...rest }: Record<string, unknown>) => (
+          <MarkdownLink
+            {...(rest as React.AnchorHTMLAttributes<HTMLAnchorElement>)}
+            baseDir={workspace}
+            onLocalFileLink={onLocalFileLink}
+          />
+        ),
         table: MarkdownTable,
         td: MarkdownTd,
         img: ({ node: _node, ...rest }: Record<string, unknown>) => {
@@ -122,7 +90,7 @@ const MarkdownView: React.FC<MarkdownViewProps> = React.memo(
           return <img {...imgProps} alt={imgProps.alt || ''} />;
         },
       }),
-      [codeStyle, hiddenCodeCopyButton, handleLinkClick, onLocalFileLink]
+      [codeStyle, hiddenCodeCopyButton, workspace, onLocalFileLink]
     );
 
     const rehypePlugins = useMemo(() => (allowHtml ? [rehypeRaw, rehypeKatex] : DEFAULT_REHYPE_PLUGINS), [allowHtml]);

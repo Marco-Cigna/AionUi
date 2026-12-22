@@ -7,6 +7,7 @@
 import { ipcBridge } from '@/common';
 import type { IGpuStatus, IStartOnBootStatus } from '@/common/adapter/ipcBridge';
 import { configService } from '@/common/config/configService';
+import { useConfig } from '@/renderer/hooks/config/useConfig';
 import AionScrollArea from '@/renderer/components/base/AionScrollArea';
 import FeedbackButton from '@/renderer/components/base/FeedbackButton';
 import LanguageSwitcher from '@/renderer/components/settings/LanguageSwitcher';
@@ -55,6 +56,8 @@ const SystemModalContent: React.FC = () => {
     platform: 'web',
   });
   const [closeToTray, setCloseToTray] = useState(false);
+  const [openExternally, setOpenExternally] = useConfig('system.openExternally');
+  const [savingOpenPreference, setSavingOpenPreference] = useState(false);
   const [gpuStatus, setGpuStatus] = useState<IGpuStatus | null>(null);
   const [notificationEnabled, setNotificationEnabled] = useState(true);
   const [cronNotificationEnabled, setCronNotificationEnabled] = useState(false);
@@ -355,6 +358,18 @@ const SystemModalContent: React.FC = () => {
     }
   }, [systemInfo, form]);
 
+  const handleOpenExternallyChange = async (checked: boolean) => {
+    setSavingOpenPreference(true);
+    try {
+      await setOpenExternally(checked);
+    } catch {
+      configService.setLocal('system.openExternally', openExternally);
+      Message.error(t('common.saveFailed'));
+    } finally {
+      setSavingOpenPreference(false);
+    }
+  };
+
   const preferenceItems = [
     { key: 'language', label: t('settings.language'), component: <LanguageSwitcher /> },
     {
@@ -418,6 +433,23 @@ const SystemModalContent: React.FC = () => {
         />
       ),
     },
+    ...(isDesktop
+      ? [
+          {
+            key: 'openExternally',
+            label: t('settings.openExternally'),
+            description: t('settings.openExternallyDesc'),
+            component: (
+              <Switch
+                aria-label={t('settings.openExternally')}
+                checked={openExternally !== false}
+                loading={savingOpenPreference}
+                onChange={handleOpenExternallyChange}
+              />
+            ),
+          },
+        ]
+      : []),
     {
       key: 'previewTextSizeLimit',
       label: t('settings.previewTextSizeLimit'),

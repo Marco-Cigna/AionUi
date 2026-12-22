@@ -5,7 +5,8 @@
  */
 
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { configService } from '@/common/config/configService';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import MarkdownView from '@/renderer/components/Markdown';
 
@@ -30,8 +31,14 @@ vi.mock('@/renderer/utils/chat/latexDelimiters', () => ({
   convertLatexDelimiters: (text: string) => text,
 }));
 
-vi.mock('@/renderer/utils/platform', () => ({
-  openExternalUrl: vi.fn(),
+const links = vi.hoisted(() => ({
+  isElectronDesktop: vi.fn(() => true),
+  openExternalUrl: vi.fn().mockResolvedValue(undefined),
+  openBrowserTab: vi.fn(),
+}));
+vi.mock('@/renderer/utils/platform', () => links);
+vi.mock('@/renderer/pages/conversation/Preview/context/PreviewContext', () => ({
+  useOptionalPreviewContext: () => ({ openBrowserTab: links.openBrowserTab }),
 }));
 
 vi.mock('@/renderer/utils/ui/clipboard', () => ({
@@ -67,7 +74,37 @@ vi.mock('react-i18next', () => ({
 
 describe('MarkdownView local file links', () => {
   beforeEach(() => {
+    configService.reset();
+    links.openBrowserTab.mockClear();
+    links.openExternalUrl.mockClear();
     copyTextMock.mockClear();
+  });
+
+  it('opens web links externally by default and honours preference changes without remounting', () => {
+    const href = 'https://example.org/docs?q=1#intro';
+    render(<MarkdownView>{`[docs](${href})`}</MarkdownView>);
+    const link = screen.getByRole('link', { name: 'docs' });
+    fireEvent.click(link);
+    expect(links.openExternalUrl).toHaveBeenCalledWith(href);
+    configService.setLocal('system.openExternally', false);
+    fireEvent.click(link);
+    expect(links.openExternalUrl).toHaveBeenCalledTimes(1);
+    expect(links.openBrowserTab).toHaveBeenCalledExactlyOnceWith(href);
+  });
+
+  it('falls back to the browser tab if opening a web link fails', async () => {
+    links.openExternalUrl.mockRejectedValueOnce(new Error('no browser'));
+    render(<MarkdownView>{'[docs](http://example.org/)'}</MarkdownView>);
+    fireEvent.click(screen.getByRole('link', { name: 'docs' }));
+    await waitFor(() => expect(links.openBrowserTab).toHaveBeenCalledWith('http://example.org/'));
+  });
+
+  it('retains the WebUI browser tab', () => {
+    links.isElectronDesktop.mockReturnValueOnce(false);
+    render(<MarkdownView>{'[docs](https://example.org/)'}</MarkdownView>);
+    fireEvent.click(screen.getByRole('link', { name: 'docs' }));
+    expect(links.openExternalUrl).not.toHaveBeenCalled();
+    expect(links.openBrowserTab).toHaveBeenCalledWith('https://example.org/');
   });
 
   it('renders local file links as app controls instead of browser anchors', () => {

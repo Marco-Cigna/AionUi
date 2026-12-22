@@ -16,6 +16,7 @@ const copyTextMock = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 vi.mock('@/common', () => ({
   ipcBridge: {
     fs: {
+      openPreviewFile: { invoke: vi.fn().mockResolvedValue(undefined) },
       fetchRemoteImage: { invoke: vi.fn() },
       getImageBase64: { invoke: vi.fn() },
       getFileMetadata: { invoke: vi.fn() },
@@ -47,7 +48,8 @@ vi.mock('@/renderer/hooks/chat/useTypingAnimation', () => ({
 }));
 
 vi.mock('@/renderer/utils/platform', () => ({
-  openExternalUrl: vi.fn(),
+  isElectronDesktop: () => true,
+  openExternalUrl: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock('@/renderer/utils/ui/clipboard', () => ({
@@ -55,6 +57,7 @@ vi.mock('@/renderer/utils/ui/clipboard', () => ({
 }));
 
 vi.mock('@/renderer/pages/conversation/Preview/context/PreviewContext', () => ({
+  useOptionalPreviewContext: () => ({ openBrowserTab: vi.fn() }),
   usePreviewContext: () => ({
     openPreview: previewMocks.openPreview,
   }),
@@ -110,6 +113,7 @@ vi.mock('@icon-park/react', () => ({
 
 import MarkdownViewer from '@/renderer/pages/conversation/Preview/components/viewers/MarkdownViewer';
 import { ipcBridge } from '@/common';
+import { openExternalUrl } from '@/renderer/utils/platform';
 
 const fileMetadata = (path: string) => ({
   name: path.split(/[\\/]/).pop() || path,
@@ -121,6 +125,7 @@ const fileMetadata = (path: string) => ({
 
 describe('MarkdownViewer', () => {
   beforeEach(() => {
+    vi.mocked(ipcBridge.fs.openPreviewFile.invoke).mockClear();
     previewMocks.openPreview.mockClear();
     copyTextMock.mockClear();
     vi.mocked(ipcBridge.fs.getFileMetadata.invoke).mockReset();
@@ -130,6 +135,41 @@ describe('MarkdownViewer', () => {
     // Default: file exists (metadata resolves); tests that read set readContent.
     vi.mocked(ipcBridge.fs.getContentMetadata.invoke).mockReset().mockResolvedValue(fileMetadata('/x'));
     vi.mocked(ipcBridge.fs.readContent.invoke).mockReset().mockResolvedValue('');
+  });
+
+  it('opens a project PNG by identity from an inline image', async () => {
+    vi.mocked(ipcBridge.fs.readContent.invoke).mockResolvedValue('data:image/png;base64,abc123');
+    render(
+      <MarkdownViewer
+        content='![chart](../chart.png)'
+        fileRef={{ kind: 'project', pe_id: 'root', relative_path: 'docs/report.md' }}
+      />
+    );
+    fireEvent.click(await screen.findByRole('img', { name: 'chart' }));
+    expect(ipcBridge.fs.openPreviewFile.invoke).toHaveBeenCalledExactlyOnceWith({
+      file: { kind: 'project', pe_id: 'root', relative_path: 'chart.png' },
+    });
+  });
+
+  it('opens a relative HTML link next to the document', async () => {
+    render(<MarkdownViewer content='[report](./my%20report.html)' file_path='C:/work/doc.md' />);
+    fireEvent.click(screen.getByRole('button', { name: 'report' }));
+    expect(ipcBridge.fs.openPreviewFile.invoke).toHaveBeenCalledWith({
+      file: { kind: 'local', path: 'C:/work/my report.html' },
+    });
+  });
+
+  it('keeps relative HTML links inside their project identity', () => {
+    render(
+      <MarkdownViewer
+        content='[report](../my%20report.html)'
+        fileRef={{ kind: 'project', pe_id: 'root', relative_path: 'docs/doc.md' }}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'report' }));
+    expect(ipcBridge.fs.openPreviewFile.invoke).toHaveBeenCalledWith({
+      file: { kind: 'project', pe_id: 'root', relative_path: 'my report.html' },
+    });
   });
 
   it('renders markdown content in preview mode', () => {
@@ -243,6 +283,8 @@ describe('MarkdownViewer', () => {
 
     const link = screen.getByRole('link', { name: 'docs' });
     expect(link).toHaveAttribute('href', 'https://aionui.com/docs');
+    fireEvent.click(link);
+    expect(openExternalUrl).toHaveBeenCalledWith('https://aionui.com/docs');
   });
 
   it('sanitizes raw HTML in preview mode (drops <script>, keeps benign markup)', () => {

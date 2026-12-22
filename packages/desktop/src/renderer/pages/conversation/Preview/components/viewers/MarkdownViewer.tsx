@@ -6,20 +6,21 @@
 
 import { joinPath } from '@/common/chat/chatLib';
 import { ipcBridge } from '@/common';
-import type { ChatFileRef } from '@/common/types/chatFile';
+import { localFileRef, type ChatFileRef } from '@/common/types/chatFile';
 import CodeBlock from '@/renderer/components/Markdown/CodeBlock';
-import LocalFileLink from '@/renderer/components/Markdown/LocalFileLink';
+import { MarkdownLink } from '@/renderer/components/Markdown/MarkdownLink';
+import { ExternalFileButton } from '@/renderer/components/media/ExternalFileButton';
 import {
   MARKDOWN_REMARK_PLUGINS,
   MarkdownTable,
   MarkdownTd,
   SANITIZED_HTML_REHYPE_PLUGINS,
 } from '@/renderer/components/Markdown/markdownComponents';
-import { resolveLocalFileLinkReference } from '@/renderer/components/Markdown/markdownUtils';
+import { resolveLocalFileLinkPath } from '@/renderer/components/Markdown/markdownUtils';
 import { useTextSelection } from '@/renderer/hooks/ui/useTextSelection';
 import 'katex/dist/katex.min.css';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import ReactMarkdown from 'react-markdown';
+import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
 import MarkdownEditor from '../editors/MarkdownEditor';
 import SelectionToolbar from '../renderers/SelectionToolbar';
 import { useContainerScroll, useContainerScrollTarget } from '../../hooks/useScrollSyncHelpers';
@@ -45,13 +46,15 @@ const isDataOrRemoteUrl = (value?: string): boolean => {
 
 const isAbsoluteLocalPath = (value?: string): boolean => {
   if (!value) return false;
-  return /^([a-zA-Z]:\\|\\\\|\/)/.test(value);
+  return /^([a-zA-Z]:[\\/]|\\\\|\/)/.test(value);
 };
 
 // Join a project-relative directory with a relative image src, resolving `.`/`..`
 // segments. Project `relative_path` is always POSIX ('/'-separated) regardless of
 // host OS, so this stays cross-platform (no node `path`, which would use '\' on win).
-const joinRelativePosix = (dir: string, rel: string): string => {
+const resolveProjectSibling = (documentPath: string, rel: string): string => {
+  const normalized = documentPath.replace(/\\/g, '/');
+  const dir = normalized.slice(0, normalized.lastIndexOf('/') + 1);
   const out: string[] = [];
   for (const seg of `${dir}/${rel}`.split('/')) {
     if (seg === '' || seg === '.') continue;
@@ -108,11 +111,13 @@ const useImageResolverCache = () => {
 const MarkdownImage: React.FC<MarkdownImageProps> = ({ src, alt, baseDir, workspace, docFileRef, ...props }) => {
   const [resolvedSrc, setResolvedSrc] = useState<string | undefined>(undefined);
   const resolveImage = useImageResolverCache();
+  const [target, setTarget] = useState<ChatFileRef>();
 
   useEffect(() => {
     let cancelled = false;
 
     const loadImage = () => {
+      setTarget(undefined);
       if (!src) {
         setResolvedSrc(undefined);
         return;
@@ -144,17 +149,17 @@ const MarkdownImage: React.FC<MarkdownImageProps> = ({ src, alt, baseDir, worksp
       // /api/fs/content (backend does pe_id → absolute). The renderer never builds
       // an absolute path here, matching the Explorer "no absolute path" contract.
       if (docFileRef?.kind === 'project' && !isAbsoluteLocalPath(cleanedSrc)) {
-        const mdRel = docFileRef.relative_path.replace(/\\/g, '/');
-        const slash = mdRel.lastIndexOf('/');
-        const dir = slash === -1 ? '' : mdRel.slice(0, slash);
-        const imgRel = joinRelativePosix(dir, cleanedSrc);
+        const imgRel = resolveProjectSibling(docFileRef.relative_path, cleanedSrc);
         const imgRef: ChatFileRef = { kind: 'project', pe_id: docFileRef.pe_id, relative_path: imgRel };
         resolveImage(`project:${docFileRef.pe_id}:${imgRel}`, async () => {
           const dataUrl = await ipcBridge.fs.readContent.invoke({ file: imgRef, encoding: 'dataurl' });
           return dataUrl || src;
         })
           .then((dataUrl) => {
-            if (!cancelled) setResolvedSrc(dataUrl);
+            if (!cancelled) {
+              setResolvedSrc(dataUrl);
+              setTarget(imgRef);
+            }
           })
           .catch((error) => {
             console.error('[MarkdownPreview] Failed to load project image:', { src, imgRel, error });
@@ -182,6 +187,7 @@ const MarkdownImage: React.FC<MarkdownImageProps> = ({ src, alt, baseDir, worksp
         .then((dataUrl) => {
           if (!cancelled) {
             setResolvedSrc(dataUrl);
+            setTarget(localFileRef(absolutePath));
           }
         })
         .catch((error) => {
@@ -203,7 +209,7 @@ const MarkdownImage: React.FC<MarkdownImageProps> = ({ src, alt, baseDir, worksp
     return alt ? <span>{alt}</span> : null;
   }
 
-  return (
+  const image = (
     <img
       src={resolvedSrc}
       alt={alt}
@@ -213,6 +219,7 @@ const MarkdownImage: React.FC<MarkdownImageProps> = ({ src, alt, baseDir, worksp
       {...props}
     />
   );
+  return target ? <ExternalFileButton file={target}>{image}</ExternalFileButton> : image;
 };
 
 const encodeHtmlAttribute = (value: string) => value.replace(/&(?!#?[a-z0-9]+;)/gi, '&amp;');
@@ -318,21 +325,22 @@ const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
       code: (props: Record<string, unknown>) => (
         <CodeBlock {...(props as Parameters<typeof CodeBlock>[0])} diagramPanZoom />
       ),
-      a({ href, children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement>) {
-        const localFileReference = resolveLocalFileLinkReference(typeof href === 'string' ? href : '');
-        if (localFileReference) {
-          return (
-            <LocalFileLink reference={localFileReference} onOpen={handleLocalFileLink}>
-              {children}
-            </LocalFileLink>
-          );
-        }
-        return (
-          <a href={href} target='_blank' rel='noreferrer' {...props}>
-            {children}
-          </a>
-        );
-      },
+      a: ({ node: _node, ...rest }: Record<string, unknown>) => (
+        <MarkdownLink
+          {...(rest as React.AnchorHTMLAttributes<HTMLAnchorElement>)}
+          baseDir={baseDir}
+          resolveProjectLink={
+            fileRef?.kind === 'project'
+              ? (path) => ({
+                  filePath: resolveProjectSibling(fileRef.relative_path, path.replace(/\\/g, '/')),
+                  projectEntryId: fileRef.pe_id,
+                  rawReference: path,
+                })
+              : undefined
+          }
+          onLocalFileLink={handleLocalFileLink}
+        />
+      ),
       img({ src, alt, ...props }: React.ImgHTMLAttributes<HTMLImageElement>) {
         return (
           <MarkdownImage src={src} alt={alt} baseDir={baseDir} workspace={workspace} docFileRef={fileRef} {...props} />
@@ -372,6 +380,7 @@ const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
               remarkPlugins={MARKDOWN_REMARK_PLUGINS}
               rehypePlugins={SANITIZED_HTML_REHYPE_PLUGINS}
               components={components}
+              urlTransform={(url) => (resolveLocalFileLinkPath(url) ? url : defaultUrlTransform(url))}
             >
               {previewSource}
             </ReactMarkdown>

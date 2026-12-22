@@ -354,6 +354,8 @@
   "groupAbout": "その他",
   "agentIdleTimeout": "Agent アイドルタイムアウト（分）",
   "agentIdleTimeoutDesc": "この時間アイドル状態が続くとメモリ解放のためAgentプロセスを終了します",
+  "openExternally": "リンクとファイルを外部で開く",
+  "openExternallyDesc": "ウェブリンクは既定のブラウザーで、PNG と HTML ファイルは既定のアプリで開きます。",
   "previewTextSizeLimit": "プレビューサイズ上限（MB）",
   "previewTextSizeLimitDesc": "このサイズを超えるテキストファイルは内容を読み込まず、通知のみ表示します。新しく開いたタブにのみ適用されます。",
   "gemini": "Gemini",

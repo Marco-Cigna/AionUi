@@ -6,7 +6,8 @@
 
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { configService } from '@/common/config/configService';
 import type { IMessageText } from '@/common/chat/chatLib';
 import { ipcBridge } from '@/common';
 import { ConversationProvider } from '@/renderer/hooks/context/ConversationContext';
@@ -43,6 +44,7 @@ const forkMocks = vi.hoisted(() => ({
 vi.mock('@/common', () => ({
   ipcBridge: {
     fs: {
+      openPreviewFile: { invoke: vi.fn() },
       getFileMetadata: { invoke: vi.fn() },
       getImageBase64: { invoke: vi.fn() },
       readFile: { invoke: vi.fn() },
@@ -166,7 +168,13 @@ const fileMetadata = (path: string) => ({
 });
 
 describe('MessageText attachment paths', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    configService.reset();
+  });
+
   beforeEach(() => {
+    vi.mocked(ipcBridge.fs.openPreviewFile.invoke).mockReset().mockResolvedValue(undefined);
     mockFilePreview.mockClear();
     vi.mocked(copyText).mockClear();
     previewMocks.openPreview.mockClear();
@@ -592,6 +600,40 @@ describe('MessageText attachment paths', () => {
     expect(metadata).not.toHaveProperty('targetEndLine');
   });
 
+  it.each(['C:/demo/plot.PNG', '/workspace/demo/report.html', '/workspace/demo/index.htm'])(
+    'opens %s externally on a desktop click without loading its contents',
+    async (path) => {
+      vi.stubGlobal('electronAPI', {});
+      localFileLinkMocks.payload = { path, reference: undefined };
+      renderMessageWithLocalLink();
+      fireEvent.click(screen.getByRole('button', { name: 'open local file' }));
+      await waitFor(() =>
+        expect(ipcBridge.fs.openPreviewFile.invoke).toHaveBeenCalledWith({ file: { kind: 'local', path } })
+      );
+      expect(ipcBridge.fs.getContentMetadata.invoke).not.toHaveBeenCalled();
+      expect(previewMocks.openPreview).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(['disabled', 'failed', 'line', 'other type', 'web'])(
+    'keeps the internal file preview when %s',
+    async (mode) => {
+      if (mode === 'web') vi.stubGlobal('electronAPI', undefined);
+      if (mode === 'disabled') configService.setLocal('system.openExternally', false);
+      if (mode === 'failed')
+        vi.mocked(ipcBridge.fs.openPreviewFile.invoke).mockRejectedValueOnce(new Error('no handler'));
+      const path = mode === 'other type' ? '/workspace/demo/chart.png.ts' : '/workspace/demo/report.html';
+      localFileLinkMocks.payload = {
+        path,
+        reference: mode === 'line' ? { filePath: path, rawReference: path + ':9', line: 9 } : undefined,
+      };
+      renderMessageWithLocalLink();
+      fireEvent.click(screen.getByRole('button', { name: 'open local file' }));
+      await waitFor(() => expect(previewMocks.openPreview).toHaveBeenCalledTimes(1));
+      expect(ipcBridge.fs.openPreviewFile.invoke).toHaveBeenCalledTimes(mode === 'failed' ? 1 : 0);
+    }
+  );
+
   it('opens office and pdf local markdown links without reading file content', async () => {
     const filePath = '/workspace/demo/reports/q2.pdf';
     localFileLinkMocks.payload = { path: filePath, reference: undefined };
@@ -618,7 +660,8 @@ describe('MessageText attachment paths', () => {
     expect(ipcBridge.fs.getImageBase64.invoke).not.toHaveBeenCalled();
   });
 
-  it('opens image local markdown links from base64 content without reading text content', async () => {
+  it('previews image links from base64 content when external opening is disabled', async () => {
+    configService.setLocal('system.openExternally', false);
     const filePath = '/workspace/demo/assets/chart.png';
     localFileLinkMocks.payload = { path: filePath, reference: undefined };
     vi.mocked(ipcBridge.fs.readContent.invoke).mockResolvedValue('data:image/png;base64,abc123');

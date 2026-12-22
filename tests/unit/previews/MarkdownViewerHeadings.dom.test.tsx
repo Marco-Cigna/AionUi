@@ -32,6 +32,7 @@ vi.mock('@/renderer/utils/chat/latexDelimiters', () => ({
 }));
 
 vi.mock('@/renderer/pages/conversation/Preview/context/PreviewContext', () => ({
+  useOptionalPreviewContext: () => null,
   usePreviewContext: () => ({ openPreview: vi.fn() }),
 }));
 
