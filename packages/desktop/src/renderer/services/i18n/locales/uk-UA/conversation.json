@@ -20,6 +20,7 @@
     "skillsMarketDetails": "Докладніше >>"
   },
   "history": {
+    "deleteWorkspaceWarning": "Файли в тимчасових робочих просторах цих чатів також може бути видалено.",
     "recents": "Недавні",
     "noHistory": "Немає історії чатів",
     "deleteTitle": "Видалити",

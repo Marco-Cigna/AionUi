@@ -9,6 +9,9 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ITeamRunAck, ITeamTaskItem, TeamAssistant, TTeam } from '@/common/types/team/teamTypes';
 import type { TChatConversation } from '@/common/config/storage';
+import { useToolActivity } from './board/performance/useToolActivity';
+import { checkAction } from './board/performance/toolActivity';
+import PerformanceView from './board/performance/PerformanceView';
 import TeamActivityView from '../activity/TeamActivityView';
 import { TeamLiveView, useWorkerActivity } from './TeamLiveView';
 import type { TeamRunReconcileResult, TeamRunViewState } from '../hooks/useTeamRunView';
@@ -33,12 +36,13 @@ import {
   type TaskSummary,
   type TeamMemberDisplayStatus,
 } from './teamBoardState';
+import '@renderer/styles/team-status.css';
 import styles from './TeamEfficiencyBoard.module.css';
 import type { useTeamEfficiency } from './useTeamEfficiency';
 
-type BoardSubView = 'board' | 'live' | 'graph' | 'activity';
+type BoardSubView = 'board' | 'graph' | 'performance' | 'activity';
 
-const SUB_VIEWS: BoardSubView[] = ['board', 'live', 'graph', 'activity'];
+const SUB_VIEWS: BoardSubView[] = ['board', 'graph', 'performance', 'activity'];
 
 type Props = {
   team: TTeam;
@@ -92,6 +96,8 @@ const TeamEfficiencyBoard: React.FC<Props> = ({
   const setUsageVisible = efficiency.setUsageVisible;
   useEffect(() => () => setUsageVisible(false), [setUsageVisible]);
   const [inspectWorker, setInspectWorker] = useState<TeamAssistant | null>(null);
+  const [detailSlot, setDetailSlot] = useState<string>();
+  const detailMember = assistants.find((member) => member.slot_id === detailSlot);
   const activity = useWorkerActivity(team.id, efficiency.loadUsage);
   const snapshot = activity.failed ? undefined : activity.snapshot;
   const memberStatuses = useMemo(
@@ -105,6 +111,12 @@ const TeamEfficiencyBoard: React.FC<Props> = ({
     [assistants, runtimeStatuses, snapshot]
   );
 
+  const workerTools = useToolActivity({
+    members: assistants,
+    slots: teamRunView.slotWorkBySlot,
+    statuses: memberStatuses,
+    snapshot,
+  });
   const visibleTasks = useMemo(() => efficiency.tasks.filter((task) => task.status !== 'deleted'), [efficiency.tasks]);
   const taskIds = useMemo(() => visibleTasks.map((task) => task.id), [visibleTasks]);
   const shortIds = useMemo(() => new Map(taskIds.map((id) => [id, shortTaskId(id, taskIds)])), [taskIds]);
@@ -253,14 +265,45 @@ const TeamEfficiencyBoard: React.FC<Props> = ({
     (task: ITeamTaskItem): TaskSummary => {
       const display = taskDisplay.get(task.id);
       const state = cardStateOf(task);
+      const status = task.owner ? memberStatuses.get(task.owner) : undefined;
+      const reported = task.owner ? snapshot?.data?.[task.owner] : undefined;
+      const work = task.owner ? teamRunView.slotWorkBySlot[task.owner] : undefined;
+      const exact = task.owner && (work?.active_task_id ?? reported?.active_task) === task.id;
+      const check = reported?.checks?.find((c) => c.task_id === task.id);
+      const action =
+        display?.bucket === 'running' &&
+        task.owner &&
+        !['approval', 'quota', 'paused', 'failed', 'stopped'].includes(status ?? '')
+          ? check
+            ? checkAction(check)
+            : exact && !reported?.checks?.length
+              ? workerTools.get(task.owner)?.current
+              : undefined
+          : undefined;
+      const busy =
+        state === 'assigned' &&
+        (['active', 'checking', 'testing'].includes(status ?? '') || reported?.phase === 'running');
       return {
-        tone: getTaskTone(display),
+        tone: action === 'testing' || action === 'minecraft' ? 'testing' : getTaskTone(display, state === 'stalled'),
+        toolLabel: action ? t('team.tools.' + action) : undefined,
         label: state ? t(`team.efficiency.taskState.${state}`) : bucketLabels[display?.bucket ?? 'ready'],
+        ownerActivity: busy ? t('team.performance.busy') : undefined,
         owner: nameOf(task.owner),
         shortId: shortId(task.id),
       };
     },
-    [taskDisplay, cardStateOf, t, bucketLabels, nameOf, shortId]
+    [
+      taskDisplay,
+      cardStateOf,
+      t,
+      bucketLabels,
+      nameOf,
+      shortId,
+      memberStatuses,
+      snapshot,
+      teamRunView.slotWorkBySlot,
+      workerTools,
+    ]
   );
   const resourceHolderOf = useCallback(
     (task: ITeamTaskItem) =>
@@ -398,10 +441,29 @@ const TeamEfficiencyBoard: React.FC<Props> = ({
           busyAction={efficiency.busyAction}
           memberOpsDisabled={warmingUp}
           onSelectTask={selectTask}
+          workerTools={workerTools}
+          expandedSlot={detailSlot}
+          onToggleDetails={(slot) => setDetailSlot((prev) => (prev === slot ? undefined : slot))}
           onInspectWorker={setInspectWorker}
           onSleepWorker={(worker) => void handleSleepWorker(worker)}
         />
 
+        {detailMember && (
+          <div className={styles.detail} id='team-agent-details'>
+            <TeamLiveView
+              key={team.id}
+              workerTools={workerTools}
+              assistants={[detailMember]}
+              slots={teamRunView.slotWorkBySlot}
+              statuses={memberStatuses}
+              tasks={visibleTasks}
+              activity={activity}
+              stalledSlots={stalledSlots}
+              inspect={setInspectWorker}
+              select={selectTask}
+            />
+          </div>
+        )}
         <section className={styles.content}>
           <div className={styles.viewBar}>
             <Radio.Group
@@ -414,26 +476,30 @@ const TeamEfficiencyBoard: React.FC<Props> = ({
             >
               {SUB_VIEWS.map((view) => (
                 <Radio key={view} value={view}>
-                  {view === 'live' ? t('team.operations.live') : t(`team.efficiency.subview.${view}`)}
+                  {t(`team.efficiency.subview.${view}`)}
                 </Radio>
               ))}
             </Radio.Group>
           </div>
           <div className={styles.viewBody}>
-            {subView === 'live' ? (
-              <TeamLiveView
+            {subView === 'performance' ? (
+              <PerformanceView
                 key={team.id}
-                assistants={assistants}
-                slots={teamRunView.slotWorkBySlot}
-                statuses={memberStatuses}
+                teamId={team.id}
+                members={assistants}
                 tasks={visibleTasks}
+                display={taskDisplay}
+                describe={describe}
                 activity={activity}
-                stalledSlots={stalledSlots}
-                inspect={setInspectWorker}
+                locks={efficiency.locks}
+                stalled={stalledTaskIds}
+                statuses={memberStatuses}
                 select={selectTask}
+                inspect={setDetailSlot}
+                draft={onPrefillLeadChat}
               />
             ) : subView === 'activity' ? (
-              <TeamActivityView team={team} boardTasks={efficiency.tasks} />
+              <TeamActivityView key={team.id} team={team} />
             ) : subView === 'graph' ? (
               <TaskGraphView tasks={visibleTasks} describe={describe} toneLabels={bucketLabels} onSelect={selectTask} />
             ) : (
@@ -476,6 +542,7 @@ const TeamEfficiencyBoard: React.FC<Props> = ({
         task={selectedTask}
         assistants={assistants}
         taskId={selectedTaskId}
+        summary={selectedTask ? describe(selectedTask) : undefined}
         executionState={selectedTask ? taskDisplay.get(selectedTask.id)?.state : undefined}
         onClose={() => setSelectedTaskId(null)}
         onAskLead={onPrefillLeadChat}

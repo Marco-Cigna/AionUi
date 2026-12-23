@@ -122,6 +122,7 @@ export const INSTALL_TASK_NAME = 'AionUi-Install-Update';
  */
 export function buildInstallScript(opts: {
   appPid: number;
+  labels?: { installing: string; failed: string; opening: string; launchFailed: string };
   installDir: string;
   installer: string;
   relaunch: boolean;
@@ -131,21 +132,71 @@ export function buildInstallScript(opts: {
 }): string {
   const dir = psQuote(opts.installDir);
   const log = psQuote(opts.logFile);
+  const labels = opts.labels;
   return [
-    `$ErrorActionPreference = 'Continue'`,
-    `function Log($m) { Add-Content -Path ${log} -Value ((Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + '  ' + $m) }`,
-    `Log 'Waiting for AionUi to exit'`,
-    `while (Get-Process -Id ${opts.appPid} -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 500 }`,
-    // Helper processes (the backend, agents) can outlive the window briefly.
-    `$deadline = (Get-Date).AddSeconds(60)`,
-    `while ((Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith(${dir}, [StringComparison]::OrdinalIgnoreCase) }) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }`,
-    `Log ('Installing ' + ${psQuote(opts.installer)})`,
-    `$p = Start-Process -FilePath ${psQuote(opts.installer)} -ArgumentList @('/S', '/currentuser', ('/D=' + ${dir})) -Wait -PassThru`,
-    `Log ('Installer exit code ' + $p.ExitCode)`,
-    opts.relaunch ? `Start-Process -FilePath (Join-Path ${dir} 'AionUi.exe'); Log 'Started AionUi'` : `Log 'Done'`,
-    ...(opts.taskName
-      ? [`Unregister-ScheduledTask -TaskName ${psQuote(opts.taskName)} -Confirm:$false -ErrorAction SilentlyContinue`]
+    `$ErrorActionPreference = 'Stop'`,
+    `function Log($m) { Add-Content -LiteralPath ${log} -Value ((Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + '  ' + $m) -ErrorAction SilentlyContinue }`,
+    `$window = $null`,
+    `function Pause-Update { if ($window) { [Windows.Forms.Application]::DoEvents() }; Start-Sleep -Milliseconds 100 }`,
+    `try {`,
+    ...(labels
+      ? [
+          // The helper outlives Electron, so it owns the progress window.
+          `try {`,
+          `Add-Type -AssemblyName System.Windows.Forms`,
+          `[Windows.Forms.Application]::EnableVisualStyles()`,
+          `$window = New-Object Windows.Forms.Form -Property @{ Text = 'AionUi'; StartPosition = 'CenterScreen'; FormBorderStyle = 'FixedDialog'; ControlBox = $false; AutoSize = $true; AutoSizeMode = 'GrowAndShrink'; Padding = '24,20,24,22' }`,
+          `$panel = New-Object Windows.Forms.FlowLayoutPanel -Property @{ AutoSize = $true; FlowDirection = 'TopDown'; WrapContents = $false }`,
+          `$title = New-Object Windows.Forms.Label -Property @{ AutoSize = $true; Text = ${psQuote(labels.installing)}; Font = (New-Object Drawing.Font('Segoe UI', 13)); Margin = '0,0,0,14' }`,
+          `$bar = New-Object Windows.Forms.ProgressBar -Property @{ Width = 360; Height = 8; Style = 'Marquee'; MarqueeAnimationSpeed = 24 }`,
+          `$panel.Controls.AddRange(@($title, $bar))`,
+          `$window.Controls.Add($panel)`,
+          `$window.Show(); $window.Refresh(); Log 'Progress window shown'`,
+          `} catch { Log $_.Exception.Message; if ($window) { $window.Dispose(); $window = $null } }`,
+        ]
       : []),
+    `Log 'Waiting for AionUi to exit'`,
+    `while (Get-Process -Id ${opts.appPid} -ErrorAction SilentlyContinue) { Pause-Update }`,
+    `$deadline = (Get-Date).AddSeconds(60)`,
+    `$prefix = ${dir}.TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar`,
+    `while (Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase) }) {`,
+    `if ((Get-Date) -gt $deadline) { throw 'AionUi is still running' }; Pause-Update`,
+    `}`,
+    `Log ('Installing ' + ${psQuote(opts.installer)})`,
+    `$p = Start-Process -FilePath ${psQuote(opts.installer)} -ArgumentList @('/S', '/currentuser', ('/D=' + ${dir})) -PassThru`,
+    `while (!$p.HasExited) { Pause-Update }`,
+    `$p.WaitForExit(); Log ('Installer exit code ' + $p.ExitCode)`,
+    `if ($p.ExitCode -ne 0) { throw 'Installer failed' }`,
+    ...(opts.relaunch
+      ? [
+          `$reopening = $true`,
+          ...(labels ? [`if ($window) { $title.Text = ${psQuote(labels.opening)}; $window.Refresh() }`] : []),
+          `$desktop = Start-Process -FilePath (Join-Path ${dir} 'AionUi.exe') -PassThru; Log 'Started AionUi'`,
+          // Let the desktop splash take over only after Windows sees its window.
+          `$deadline = (Get-Date).AddSeconds(120)`,
+          `while ($window) {`,
+          `  $desktop.Refresh()`,
+          `  if ($desktop.HasExited) { throw 'AionUi exited before showing a window' }`,
+          `  if ($desktop.MainWindowHandle -ne [IntPtr]::Zero) { Log 'AionUi window visible'; break }`,
+          `  if ((Get-Date) -gt $deadline) { throw 'Timed out waiting for the AionUi window' }`,
+          `  Pause-Update`,
+          `}`,
+        ]
+      : [`Log 'Done'`]),
+    `} catch {`,
+    `Log $_.Exception.Message`,
+    ...(labels
+      ? [
+          `if ($window) { $title.Text = if ($reopening) { ${psQuote(labels.launchFailed)} } else { ${psQuote(labels.failed)} }; $bar.Hide(); $window.ControlBox = $true; $window.Refresh(); for ($i=0; $i -lt 80 -and $window.Visible; $i++) { Pause-Update } }`,
+        ]
+      : []),
+    `exit 1`,
+    `} finally {`,
+    `if ($window) { $window.Dispose() }`,
+    ...(opts.taskName
+      ? [`& (Join-Path $env:SystemRoot 'System32\\schtasks.exe') /Delete /TN ${psQuote(opts.taskName)} /F | Out-Null`]
+      : []),
+    `}`,
   ].join('\n');
 }
 

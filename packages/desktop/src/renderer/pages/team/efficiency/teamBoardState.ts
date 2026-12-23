@@ -45,23 +45,6 @@ export function getTeamMemberStatus(
   return 'unknown';
 }
 
-export function memberStatusColor(status: TeamMemberDisplayStatus): 'green' | 'red' | 'gray' {
-  switch (status) {
-    case 'checking':
-    case 'testing':
-    case 'active':
-      return 'green';
-    case 'blocked':
-    case 'failed':
-    case 'quota':
-    case 'approval':
-    case 'paused':
-      return 'red';
-    default:
-      return 'gray';
-  }
-}
-
 export function countRunningWorkers(
   assistants: TeamAssistant[],
   statuses: ReadonlyMap<string, TeamMemberDisplayStatus>
@@ -146,17 +129,21 @@ export function getTaskDisplay(
   return { bucket: task.kind === 'review' ? 'review' : 'ready' };
 }
 
-/** Colour family for a task: the bucket, except that failures and approvals read as urgent. */
-export type TaskTone = TaskBucket;
+// A task keeps its board column even when its execution state needs a distinct colour.
+export type TaskTone = TaskBucket | 'testing' | 'stalled';
 
-export function getTaskTone(display: TaskDisplay | undefined): TaskTone {
+export function getTaskTone(display: TaskDisplay | undefined, stalled = false): TaskTone {
   if (!display) return 'ready';
+  if (display.bucket === 'done') return 'done';
   if (display.state === 'escalated' || display.state === 'failed' || display.state === 'approval') return 'blocked';
-  return display.bucket;
+  if (display.state === 'testing' || display.state === 'checking' || display.state === 'verifying') return 'testing';
+  return stalled ? 'stalled' : display.bucket;
 }
 
 /** What the board shows for a task, resolved once so every view labels it the same way. */
 export type TaskSummary = {
+  toolLabel?: string;
+  ownerActivity?: string;
   tone: TaskTone;
   label: string;
   owner?: string;
@@ -173,6 +160,7 @@ export function workerActivityStatus(status: TeamMemberDisplayStatus, live?: Act
   if (['stopped', 'paused', 'quota', 'failed'].includes(status)) return status;
   if (live?.retry_at && live.retry_at > Date.now()) return 'quota';
   if (live?.phase === 'failed') return 'failed';
+  if (status === 'unknown' && live?.phase === 'running' && live.current_tool && live.started_at) return 'active';
   return live?.checks?.[0]?.state ?? (live?.check_since || live?.phase === 'checking' ? 'checking' : status);
 }
 
@@ -192,6 +180,18 @@ export function withWorkerActivity(
     return { ...display, bucket: check.state === 'resource' ? 'waiting' : 'running', state: check.state };
   }
   if (display.state !== 'assigned') return display;
+  // An exact match from the usage poll can arrive before a run snapshot. Do not override a newer idle or different turn.
+  if (
+    live?.phase === 'running' &&
+    live.active_task === task.id &&
+    live.started_at &&
+    live.started_at <= observedAt &&
+    (!work ||
+      (work.state === 'running' &&
+        (!work.active_task_id || work.active_task_id === task.id) &&
+        (!work.active_turn_started_at_ms || work.active_turn_started_at_ms === live.started_at)))
+  )
+    return { bucket: 'running' };
   // A missing snapshot, outstanding lock, or active background job cannot prove inactivity.
   if (
     !live ||
@@ -239,27 +239,29 @@ export function needsLeadAttention(
 }
 
 /** Visual tone for an agent: what the status dot and label colour should signal. */
-export type AgentTone = 'success' | 'warning' | 'danger' | 'info' | 'neutral';
+export type AgentTone = TaskTone | 'neutral';
 
-export function getAgentTone(status: TeamMemberDisplayStatus, stalled: boolean): AgentTone {
-  if (stalled) return 'warning';
+export function getAgentTone(status: TeamMemberDisplayStatus | 'stalled', stalled = false): AgentTone {
+  if (stalled || status === 'stalled') return 'stalled';
   switch (status) {
-    case 'resource':
-      return 'info';
     case 'testing':
     case 'checking':
+      return 'testing';
     case 'active':
-      return 'success';
+      return 'running';
+    case 'completed':
+      return 'done';
     case 'approval':
     case 'blocked':
     case 'failed':
-      return 'danger';
+      return 'blocked';
+    case 'resource':
     case 'quota':
     case 'paused':
-      return 'warning';
     case 'starting':
     case 'queued':
-      return 'info';
+    case 'pending':
+      return 'waiting';
     default:
       return 'neutral';
   }

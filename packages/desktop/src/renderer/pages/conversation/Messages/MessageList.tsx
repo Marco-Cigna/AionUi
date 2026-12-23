@@ -517,7 +517,6 @@ const MessageList: React.FC<{ className?: string; emptySlot?: React.ReactNode }>
     handleContentRef,
     handleScroll,
     handleWheel,
-    handlePointerDown,
     showScrollButton,
     scrollToBottom,
     scrollElementIntoView,
@@ -669,12 +668,6 @@ const MessageList: React.FC<{ className?: string; emptySlot?: React.ReactNode }>
     scrollElementIntoView,
   ]);
 
-  // Click scroll button
-  const handleScrollButtonClick = () => {
-    hideScrollButton();
-    scrollToBottom('smooth');
-  };
-
   const renderItem = (_index: number, item: (typeof processedList)[0]) => {
     const highlighted = matchesTargetMessage(item, highlightedMessageId);
     if ('type' in item && item.type === 'artifact') {
@@ -744,8 +737,7 @@ const MessageList: React.FC<{ className?: string; emptySlot?: React.ReactNode }>
             // Break out of the parent's 20px horizontal padding so the scrollbar hugs the
             // window edge, while re-applying that padding inside to keep message content inset.
             className='flex-1 h-full overflow-y-auto pb-10px box-border -mx-20px px-20px'
-            style={{ overflowAnchor: 'none' }}
-            onPointerDown={handlePointerDown}
+            style={{ overflowAnchor: 'none', scrollBehavior: 'auto' }}
             onScroll={handleMessageListScroll}
             onWheel={handleWheel}
           >
@@ -776,7 +768,7 @@ const MessageList: React.FC<{ className?: string; emptySlot?: React.ReactNode }>
           <div className='absolute bottom-20px left-50% transform -translate-x-50% z-100'>
             <div
               className='flex items-center justify-center w-40px h-40px rd-full bg-base shadow-lg cursor-pointer hover:bg-1 transition-all hover:scale-110 border-1 border-solid border-3'
-              onClick={handleScrollButtonClick}
+              onClick={scrollToBottom}
               title={t('messages.scrollToBottom')}
               style={{ lineHeight: 0 }}
             >

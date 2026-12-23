@@ -20,6 +20,7 @@
     "skillsMarketDetails": "詳情 >>"
   },
   "history": {
+    "deleteWorkspaceWarning": "為所選聊天建立的暫存工作區中的檔案也可能被刪除。",
     "recents": "最近",
     "today": "今天",
     "yesterday": "昨天",

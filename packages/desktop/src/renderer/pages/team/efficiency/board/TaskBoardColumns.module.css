@@ -55,7 +55,7 @@
   width: 8px;
   height: 8px;
   border-radius: 2px;
-  background: var(--tone);
+  background: var(--team-tone);
 }
 
 .list {
@@ -74,15 +74,15 @@
   gap: 4px;
   padding: 7px 9px 8px 9px;
   border: 1px solid var(--color-border-2);
-  border-inline-start: 3px solid var(--tone);
+  border-inline-start: 3px solid var(--team-tone);
   border-radius: 8px;
-  background: var(--color-bg-2);
+  background: color-mix(in srgb, var(--team-tone) 7%, var(--color-bg-2));
   cursor: pointer;
   transition: border-color 120ms ease;
 }
 
 .card:hover {
-  border-color: var(--tone);
+  border-color: var(--team-tone);
 }
 
 .card:focus-visible,
@@ -154,7 +154,7 @@
 
 .doneIcon {
   flex-shrink: 0;
-  color: rgb(var(--success-6));
+  color: var(--team-tone);
   line-height: 0;
 }
 
@@ -169,26 +169,11 @@
   align-self: flex-start;
 }
 
-[data-tone='running'] {
-  --tone: rgb(var(--success-6));
-}
-
-[data-tone='waiting'] {
-  --tone: rgb(var(--warning-6));
-}
-
-[data-tone='blocked'] {
-  --tone: rgb(var(--danger-6));
-}
-
-[data-tone='review'] {
-  --tone: rgb(var(--purple-6));
-}
-
-[data-tone='ready'] {
-  --tone: rgb(var(--arcoblue-6));
-}
-
-[data-tone='done'] {
-  --tone: rgb(var(--gray-6));
+.activeDot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-inline: 2px 6px;
+  border-radius: 50%;
+  vertical-align: middle;
 }

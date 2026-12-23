@@ -88,6 +88,7 @@ import type {
   TTeamSleepAgentResponse,
   TTeamTaskResult,
   TTeamUsageSummary,
+  TeamPerformance,
   TUpdateTeamEfficiencySettings,
   TSwitchLeadProviderRequest,
   TSwitchLeadProviderResponse,
@@ -2356,8 +2357,11 @@ export const team = {
   listMailbox: httpGet<ITeamMailboxMessage[], { team_id: string; limit?: number }>(
     (p) => `/api/teams/${p.team_id}/mailbox?limit=${p.limit ?? 500}`
   ),
-  listTasks: httpGet<ITeamTaskItem[], { team_id: string; limit?: number; ids?: string[] }>((p) =>
-    buildListTasksPath(p)
+  getPerformance: httpGet<TeamPerformance, { team_id: string; hours: number }>(
+    (p) => `/api/teams/${p.team_id}/performance?hours=${p.hours}`
+  ),
+  listTasks: httpGet<ITeamTaskItem[], { team_id: string; limit?: number; ids?: string[]; include_open?: boolean }>(
+    (p) => buildListTasksPath(p)
   ),
   listActivity: httpGet<
     ITeamActivityPage,

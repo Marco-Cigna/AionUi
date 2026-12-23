@@ -23,6 +23,7 @@ export type TeamActivityFeed = {
   hasMore: boolean;
   loadMore: () => void;
   error: unknown;
+  retry: () => void;
 };
 
 /**
@@ -176,7 +177,7 @@ export function useTeamActivityFeed(
         });
       }),
       ipcBridge.team.taskChanged.on((event) => {
-        if (event.team_id !== team_id) return;
+        if (event.team_id !== team_id || kind === 'message') return;
         if (!event.task) {
           // Legacy event without a payload: realign by reloading the first page.
           resetAndReload();
@@ -194,7 +195,7 @@ export function useTeamActivityFeed(
     ];
     return () => unsubs.forEach((unsubscribe) => unsubscribe());
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, team_id, direction, resetAndReload]);
+  }, [active, team_id, direction, kind, resetAndReload]);
 
   const messages = useMemo(() => Object.values(messagesById), [messagesById]);
   const tasks = useMemo(() => Object.values(tasksById), [tasksById]);
@@ -207,5 +208,6 @@ export function useTeamActivityFeed(
     hasMore,
     loadMore,
     error,
+    retry: hasMore ? loadMore : resetAndReload,
   };
 }

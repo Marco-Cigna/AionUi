@@ -20,6 +20,7 @@
     "skillsMarketDetails": "详情 >>"
   },
   "history": {
+    "deleteWorkspaceWarning": "为所选聊天创建的临时工作区中的文件也可能被删除。",
     "recents": "最近",
     "noHistory": "暂无对话历史",
     "deleteTitle": "删除",

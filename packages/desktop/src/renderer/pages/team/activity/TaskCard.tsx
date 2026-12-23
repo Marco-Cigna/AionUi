@@ -20,13 +20,6 @@ type Props = {
   identity: ActivityIdentityResolver;
 };
 
-const STATUS_COLOR: Record<string, string> = {
-  pending: 'gray',
-  in_progress: 'arcoblue',
-  completed: 'green',
-  deleted: 'red',
-};
-
 /**
  * A single `blocked_by` dependency chip. Shows the resolved blocker subject
  * (falling back to a short id). Clicking jumps to + highlights the blocker's
@@ -72,7 +65,7 @@ const BlockedByTag: React.FC<{ dep: string }> = ({ dep }) => {
     >
       <Tag
         size='small'
-        color='orangered'
+        color='red'
         className='cursor-pointer max-w-full'
         icon={<Lock theme='outline' size='11' fill='currentColor' />}
       >
@@ -86,12 +79,30 @@ const BlockedByTag: React.FC<{ dep: string }> = ({ dep }) => {
 
 const TaskCard: React.FC<Props> = ({ task, identity }) => {
   const { t } = useTranslation();
-  const { resolve } = useActivityTaskIndex();
+  const { resolve, summaries } = useActivityTaskIndex();
+  const known = summaries?.get(task.id);
+  const summary =
+    known && known.updatedAt === task.updated_at && (task.status === 'pending' || task.status === 'in_progress')
+      ? known
+      : undefined;
   const [expanded, setExpanded] = useState(false);
   const descRef = useRef<HTMLDivElement>(null);
   // Only unfinished prerequisites still block; finished ones are summarised as a count.
   const openDeps = task.blocked_by.filter((dep) => resolve(dep)?.status !== 'completed');
   const finishedDeps = task.blocked_by.length - openDeps.length;
+  const tone =
+    task.status === 'completed'
+      ? 'done'
+      : task.status === 'deleted' || task.status === 'failed'
+        ? 'blocked'
+        : (summary?.tone ??
+          (openDeps.length
+            ? 'blocked'
+            : task.status === 'in_progress'
+              ? 'running'
+              : task.kind === 'review'
+                ? 'review'
+                : 'ready'));
 
   const ownerName =
     !task.owner || task.owner === ACTIVITY_USER_IDENTITY
@@ -106,14 +117,17 @@ const TaskCard: React.FC<Props> = ({ task, identity }) => {
     <div
       className='rounded-8px border border-solid border-[color:var(--border-base)] bg-1 p-8px flex flex-col gap-6px'
       data-testid='activity-task-card'
+      data-team-tone={tone}
+      data-team-activity=''
       data-task-id={task.id}
     >
       <div className='flex items-center gap-6px'>
         <ListView theme='outline' size='13' fill='currentColor' className='text-[color:var(--color-text-2)]' />
         <span className='truncate text-13px font-medium text-[color:var(--color-text-1)] flex-1'>{task.subject}</span>
-        <Tag size='small' color={STATUS_COLOR[task.status] ?? 'gray'}>
-          {t(`team.activity.status.${task.status}`, { defaultValue: task.status })}
-        </Tag>
+        <span data-team-label=''>
+          <span data-team-dot='' aria-hidden />
+          {summary?.label ?? t(`team.activity.status.${task.status}`, { defaultValue: task.status })}
+        </span>
       </div>
 
       <div className='flex items-center gap-6px text-12px text-[color:var(--color-text-2)]'>

@@ -12,7 +12,7 @@ import { restrictToVerticalAxis } from '@/renderer/utils/ui/dndModifiers';
 import { DndContext, closestCenter } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { Button, Dropdown, Empty, Input, Menu, Modal, Tooltip } from '@arco-design/web-react';
-import { FolderClose, MoreOne, Plus, Right } from '@icon-park/react';
+import { Delete, FolderClose, MoreOne, Plus, Right } from '@icon-park/react';
 import classNames from 'classnames';
 import React, { useCallback, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -113,6 +113,7 @@ const WorkspaceGroupedHistory: React.FC<WorkspaceGroupedHistoryProps> = ({
     handleConversationClick,
     handleArchive,
     handleBatchArchive,
+    handleDelete,
     handleEditStart,
     handleRenameConfirm,
     handleRenameCancel,
@@ -180,6 +181,7 @@ const WorkspaceGroupedHistory: React.FC<WorkspaceGroupedHistoryProps> = ({
       onEditStart: handleEditStart,
       onCreateCronTask: handleCreateCronTask,
       onArchive: handleArchive,
+      onDelete: handleDelete,
       onTogglePin: handleTogglePin,
       onToggleManualUnread: handleToggleManualUnread,
       getJobStatus,
@@ -203,6 +205,7 @@ const WorkspaceGroupedHistory: React.FC<WorkspaceGroupedHistoryProps> = ({
       handleEditStart,
       handleCreateCronTask,
       handleArchive,
+      handleDelete,
       handleTogglePin,
       handleToggleManualUnread,
       getJobStatus,
@@ -308,6 +311,16 @@ const WorkspaceGroupedHistory: React.FC<WorkspaceGroupedHistoryProps> = ({
                 onClick={handleBatchArchive}
               >
                 {t('conversation.history.batchArchive')}
+              </Button>
+              <Button
+                className='col-span-2 !flex !items-center !justify-center gap-6px !h-32px !text-12px'
+                status='danger'
+                type='secondary'
+                disabled={!selectedCount}
+                onClick={() => handleDelete()}
+              >
+                <Delete theme='outline' size='15' />
+                <span>{t('conversation.history.batchDelete')}</span>
               </Button>
             </div>
           </div>

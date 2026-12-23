@@ -35,13 +35,13 @@
 .legendDot {
   width: 8px;
   height: 8px;
-  border-radius: 2px;
-  background: var(--tone);
+  border-radius: 50%;
+  background: var(--team-tone);
 }
 
 .legendEdge {
   width: 18px;
-  border-top: 2px dashed rgb(var(--warning-6));
+  border-top: 2px dashed var(--color-text-3);
 }
 
 .hiddenNote {
@@ -70,21 +70,20 @@
 
 .edge {
   fill: none;
-  stroke: var(--color-text-3);
-  stroke-width: 1.5;
+  stroke: var(--team-tone);
+  stroke-width: 1.6;
 }
 
-.edgeOpen {
-  stroke: rgb(var(--warning-6));
+.edge[data-open='true'] {
   stroke-dasharray: 5 4;
 }
 
-.arrow {
-  fill: var(--color-text-3);
+.edge[data-open='false'] {
+  opacity: 0.58;
 }
 
-.arrowOpen {
-  fill: rgb(var(--warning-6));
+.arrow {
+  fill: var(--team-tone);
 }
 
 .node {
@@ -95,15 +94,15 @@
   justify-content: space-between;
   padding: 6px 10px 6px 11px;
   border: 1px solid var(--color-border-2);
-  border-inline-start: 3px solid var(--tone);
+  border-inline-start: 3px solid var(--team-tone);
   border-radius: 8px;
-  background: var(--color-bg-2);
+  background: color-mix(in srgb, var(--team-tone) 7%, var(--color-bg-2));
   cursor: pointer;
   transition: border-color 120ms ease;
 }
 
 .node:hover {
-  border-color: var(--tone);
+  border-color: var(--team-tone);
 }
 
 .node:focus-visible {
@@ -123,52 +122,49 @@
   -webkit-line-clamp: 2;
 }
 
-.meta {
-  overflow: hidden;
-  font-size: 11px;
-  line-height: 14px;
+.meta,
+.state {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
   color: var(--color-text-2);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: 11px;
+  line-height: 15px;
 }
 
-.id {
-  font-family: var(--font-mono);
-  color: var(--color-text-3);
+.state {
+  flex-shrink: 0;
+  max-width: 74%;
+  overflow: hidden;
+  white-space: nowrap;
+  color: var(--team-ink);
+  font-weight: 600;
+  padding-inline-start: 3px;
+}
+
+.byline {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  margin-inline-start: auto;
 }
 
 .fold {
   border-style: dashed;
   border-inline-start-style: solid;
-  background: var(--color-fill-1);
 }
 
-.node[data-tone='done'] .title {
+.fold .rowDot {
+  margin-inline-end: 7px;
+}
+
+.node[data-team-tone='done'] {
+  background: color-mix(in srgb, var(--team-tone) 3%, var(--color-bg-1));
+}
+
+.node[data-team-tone='done'] .title {
   color: var(--color-text-2);
-}
-
-[data-tone='running'] {
-  --tone: rgb(var(--success-6));
-}
-
-[data-tone='waiting'] {
-  --tone: rgb(var(--warning-6));
-}
-
-[data-tone='blocked'] {
-  --tone: rgb(var(--danger-6));
-}
-
-[data-tone='review'] {
-  --tone: rgb(var(--purple-6));
-}
-
-[data-tone='ready'] {
-  --tone: rgb(var(--arcoblue-6));
-}
-
-[data-tone='done'] {
-  --tone: rgb(var(--gray-6));
 }
 
 .empty {
@@ -177,71 +173,21 @@
   color: var(--color-text-2);
 }
 
-.independent {
-  padding: 8px 12px 12px;
-}
-
-.sectionTitle {
-  margin-bottom: 6px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--color-text-2);
-}
-
-.independentList {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
-  gap: 4px 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.independentRow {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  padding: 4px 6px;
-  border-radius: 6px;
-  font-size: 12px;
-  color: var(--color-text-1);
-  cursor: pointer;
-}
-
-.independentRow:hover {
-  background: var(--color-fill-2);
-}
-
-.independentRow:focus-visible {
-  outline: 2px solid rgb(var(--primary-6));
-  outline-offset: 1px;
-}
-
 .rowDot {
+  display: inline-block;
   flex-shrink: 0;
   width: 8px;
   height: 8px;
-  border-radius: 2px;
-  background: var(--tone);
+  border-radius: 50%;
+  background: var(--team-tone);
 }
 
-.rowTitle {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.rowMeta {
-  flex-shrink: 0;
-  max-width: 45%;
-  overflow: hidden;
-  font-size: 11px;
-  color: var(--color-text-2);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+[data-team-tone='done'] .rowDot {
+  width: 10px;
+  height: 6px;
+  border-left: 2px solid var(--team-tone);
+  border-bottom: 2px solid var(--team-tone);
+  border-radius: 0;
+  background: transparent;
+  transform: translateY(-2px) rotate(-45deg);
 }

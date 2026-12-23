@@ -1,0 +1,87 @@
+/* Shared status tokens for the board, graph, activity feed and member indicators. */
+[data-team-tone] {
+  --team-tone: var(--color-text-3);
+  --team-ink: color-mix(in srgb, var(--team-tone) 52%, var(--color-text-1));
+  --team-wash: color-mix(in srgb, var(--team-tone) 12%, transparent);
+}
+
+[data-team-tone='running'] {
+  --team-tone: #3b82f6;
+}
+[data-team-tone='testing'] {
+  --team-tone: #06b6d4;
+}
+[data-team-tone='waiting'] {
+  --team-tone: #eab308;
+}
+[data-team-tone='stalled'] {
+  --team-tone: #f97316;
+}
+[data-team-tone='blocked'] {
+  --team-tone: #ef4444;
+}
+[data-team-tone='review'] {
+  --team-tone: #a855f7;
+}
+[data-team-tone='ready'] {
+  --team-tone: #94a3b8;
+}
+[data-team-tone='done'] {
+  --team-tone: #22c55e;
+}
+
+[data-team-label] {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--team-wash);
+  color: var(--team-ink);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+[data-team-dot] {
+  background: var(--team-tone);
+}
+
+/* Small halos keep the active state visible without moving text or connector lines. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-team-tone='running'] [data-team-dot],
+  [data-team-tone='running'][data-team-dot] {
+    animation: team-running-pulse 2.4s ease-in-out infinite;
+  }
+}
+
+@keyframes team-running-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+  50% {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--team-tone) 24%, transparent);
+  }
+}
+
+[data-team-activity][data-team-tone] {
+  border-inline-start: 3px solid var(--team-tone);
+  background: color-mix(in srgb, var(--team-tone) 5%, var(--color-bg-1));
+}
+
+[data-team-label] [data-team-dot] {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+[data-team-tone='done'] [data-team-label] [data-team-dot] {
+  width: 9px;
+  height: 5px;
+  border-left: 2px solid var(--team-ink);
+  border-bottom: 2px solid var(--team-ink);
+  background: transparent;
+  border-radius: 0;
+  transform: translateY(-1px) rotate(-45deg);
+}

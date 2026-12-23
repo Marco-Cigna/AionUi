@@ -417,17 +417,62 @@ export type TTeamTurnUsageRecord = {
   finished_at: number;
 };
 
+export type TeamTimeStats = { count: number; mean?: number; median?: number; p95?: number };
+export type TeamPerformance = {
+  hours: number;
+  as_of: number;
+  recording_since: number;
+  completed: number;
+  estimated: number;
+  cycle: TeamTimeStats;
+  active: TeamTimeStats;
+  phases: Record<string, number>;
+  unobserved: number;
+  worker_time: NonNullable<TTeamUsageSummary['worker_time']>;
+  harnesses: {
+    lead: boolean;
+    backend: string;
+    model: string;
+    kind: string;
+    failed: number;
+    cancelled: number;
+    time: TeamTimeStats;
+  }[];
+  resources: { name: string; slots: string[]; total: number; time: TeamTimeStats }[];
+  assignments: number;
+  dispatch: TeamTimeStats;
+  pickup: TeamTimeStats;
+  response: TeamTimeStats;
+  incidents: number;
+  capacity_windows: number;
+  legacy_limits: boolean;
+};
+
 export type TTeamUsageSummary = {
+  worker_time?: {
+    observed_ms: number;
+    active_ms: number;
+    by_slot: Record<string, Record<string, number>>;
+  };
   live_workers?: Record<
     string,
     {
       phase: string;
       queued: number;
       active_task?: string;
+      started_at?: number;
       last_progress_at?: number;
       activity?: string;
+      current_tool?: string;
+      last_tool?: string;
       check_since?: number;
-      checks?: { state: 'resource' | 'checking' | 'testing'; task_id?: string | null }[];
+      checks?: {
+        state: 'resource' | 'checking' | 'testing';
+        activity?: string | null;
+        task_id?: string | null;
+        resource?: string | null;
+        since?: number;
+      }[];
       retry_at?: number;
       locks?: string[];
     }

@@ -5,12 +5,13 @@
  */
 
 import { Button } from '@arco-design/web-react';
-import React, { useId, useMemo, useState } from 'react';
+import React, { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ITeamTaskItem } from '@/common/types/team/teamTypes';
-import type { TaskSummary, TaskTone } from '../teamBoardState';
+import type { TaskBucket, TaskSummary, TaskTone } from '../teamBoardState';
 import {
   buildTaskGraph,
+  graphColumns,
   GRAPH_NODE_HEIGHT,
   GRAPH_NODE_WIDTH,
   type GraphEdge,
@@ -22,11 +23,11 @@ import styles from './TaskGraphView.module.css';
 type Props = {
   tasks: ITeamTaskItem[];
   describe: (task: ITeamTaskItem) => TaskSummary;
-  toneLabels: Record<TaskTone, string>;
+  toneLabels: Record<TaskBucket, string>;
   onSelect: (task: ITeamTaskItem) => void;
 };
 
-const LEGEND_ORDER: TaskTone[] = ['running', 'waiting', 'blocked', 'review', 'ready', 'done'];
+const LEGEND_ORDER: TaskTone[] = ['running', 'testing', 'waiting', 'stalled', 'blocked', 'review', 'ready', 'done'];
 
 const edgePath = (edge: GraphEdge): string => {
   const forward = edge.x2 > edge.x1;
@@ -41,7 +42,7 @@ const activateOnKey = (event: React.KeyboardEvent, action: () => void) => {
 };
 
 const metaLine = (summary: TaskSummary, task: ITeamTaskItem) =>
-  [summary.label, summary.owner, task.kind].filter(Boolean).join(' · ');
+  [summary.label, summary.owner, summary.toolLabel, summary.ownerActivity, task.kind].filter(Boolean).join(' · ');
 
 const TaskNode: React.FC<{ node: GraphTaskNode; summary: TaskSummary; onSelect: () => void }> = ({
   node,
@@ -52,17 +53,21 @@ const TaskNode: React.FC<{ node: GraphTaskNode; summary: TaskSummary; onSelect: 
     role='button'
     tabIndex={0}
     className={styles.node}
-    data-tone={summary.tone}
+    data-team-tone={summary.tone}
     data-testid='task-graph-node'
     style={{ left: node.x, top: node.y, width: GRAPH_NODE_WIDTH, height: GRAPH_NODE_HEIGHT }}
-    title={node.task.subject}
-    aria-label={`${node.task.subject} · ${summary.label}`}
+    title={`#${summary.shortId} · ${node.task.subject} · ${metaLine(summary, node.task)}`}
+    aria-label={`${node.task.subject} · ${summary.toolLabel ?? summary.ownerActivity ?? summary.label}`}
     onClick={onSelect}
     onKeyDown={(event) => activateOnKey(event, onSelect)}
   >
     <span className={styles.title}>{node.task.subject}</span>
-    <span className={styles.meta}>
-      <span className={styles.id}>#{summary.shortId}</span> · {metaLine(summary, node.task)}
+    <span className={styles.meta} title={`#${summary.shortId} · ${metaLine(summary, node.task)}`}>
+      <span className={styles.state}>
+        <span aria-hidden data-team-dot='' className={styles.rowDot} />
+        {summary.toolLabel ?? summary.ownerActivity ?? summary.label}
+      </span>
+      <span className={styles.byline}>{summary.owner ?? '#' + summary.shortId}</span>
     </span>
   </div>
 );
@@ -78,14 +83,17 @@ const FoldNode: React.FC<{ node: GraphFoldNode; onExpand: () => void }> = ({ nod
       role='button'
       tabIndex={0}
       className={`${styles.node} ${styles.fold}`}
-      data-tone='done'
+      data-team-tone='done'
       data-testid='task-graph-fold'
       style={{ left: node.x, top: node.y, width: GRAPH_NODE_WIDTH, height: GRAPH_NODE_HEIGHT }}
       aria-label={label}
       onClick={onExpand}
       onKeyDown={(event) => activateOnKey(event, onExpand)}
     >
-      <span className={styles.title}>{label}</span>
+      <span className={styles.title}>
+        <span aria-hidden className={styles.rowDot} data-team-dot='' />
+        {label}
+      </span>
       <span className={styles.meta}>{t('team.efficiency.graph.expandFold', { defaultValue: 'Show them' })}</span>
     </div>
   );
@@ -93,36 +101,51 @@ const FoldNode: React.FC<{ node: GraphFoldNode; onExpand: () => void }> = ({ nod
 
 /**
  * Task dependency graph. Draws HTML nodes over an SVG edge layer, laid out by the pure
- * `buildTaskGraph`. Open work only by default; unlinked tasks are listed below the drawing.
+ * `buildTaskGraph`. Standalone tasks share the same interactive cards as linked tasks.
  */
 const TaskGraphView: React.FC<Props> = ({ tasks, describe, toneLabels, onSelect }) => {
   const { t } = useTranslation();
+  const labels = {
+    ...toneLabels,
+    testing: t('team.efficiency.memberState.testing'),
+    stalled: t('team.efficiency.memberState.stalled'),
+  };
   const markerId = useId().replace(/:/g, '');
   const [showFinished, setShowFinished] = useState(false);
   const [expandedFolds, setExpandedFolds] = useState<ReadonlySet<string>>(() => new Set());
 
+  const scroller = useRef<HTMLDivElement>(null);
+  const [columns, setColumns] = useState(1);
+  useLayoutEffect(() => {
+    const panel = scroller.current;
+    if (!panel) return;
+    const measure = () => setColumns(graphColumns(panel.clientWidth));
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(panel);
+    return () => observer.disconnect();
+  }, []);
+
   const layout = useMemo(
-    () => buildTaskGraph(tasks, { showFinished, expandedFolds }),
-    [tasks, showFinished, expandedFolds]
+    () => buildTaskGraph(tasks, { showFinished, expandedFolds, columns }),
+    [tasks, showFinished, expandedFolds, columns]
   );
   const summaries = useMemo(() => {
     const map = new Map<string, TaskSummary>();
     for (const node of layout.nodes) if (node.kind === 'task') map.set(node.id, describe(node.task));
-    for (const task of layout.isolated) map.set(task.id, describe(task));
     return map;
   }, [layout, describe]);
 
   const hasDrawing = layout.nodes.length > 0;
-  const shownCount = layout.nodes.filter((node) => node.kind === 'task').length + layout.isolated.length;
-
   return (
     <div className={styles.root} data-testid='task-graph'>
       <div className={styles.toolbar}>
         <ul className={styles.legend} aria-label={t('team.efficiency.graph.legend', { defaultValue: 'Legend' })}>
           {LEGEND_ORDER.map((tone) => (
-            <li key={tone} className={styles.legendItem} data-tone={tone}>
+            <li key={tone} className={styles.legendItem} data-team-tone={tone}>
               <span className={styles.legendDot} />
-              {toneLabels[tone]}
+              {labels[tone]}
             </li>
           ))}
           <li className={styles.legendItem}>
@@ -147,43 +170,42 @@ const TaskGraphView: React.FC<Props> = ({ tasks, describe, toneLabels, onSelect 
         ) : null}
       </div>
 
-      <div className={styles.scroller}>
+      <div className={styles.scroller} ref={scroller}>
         {hasDrawing ? (
           <div className={styles.canvas} style={{ width: layout.width, height: layout.height }}>
             <svg className={styles.edges} width={layout.width} height={layout.height} aria-hidden='true'>
               <defs>
-                <marker
-                  id={`${markerId}-done`}
-                  viewBox='0 0 8 8'
-                  refX='7'
-                  refY='4'
-                  markerWidth='7'
-                  markerHeight='7'
-                  orient='auto'
-                >
-                  <path d='M0,0 L8,4 L0,8 z' className={styles.arrow} />
-                </marker>
-                <marker
-                  id={`${markerId}-open`}
-                  viewBox='0 0 8 8'
-                  refX='7'
-                  refY='4'
-                  markerWidth='7'
-                  markerHeight='7'
-                  orient='auto'
-                >
-                  <path d='M0,0 L8,4 L0,8 z' className={styles.arrowOpen} />
-                </marker>
+                {LEGEND_ORDER.map((tone) => (
+                  <marker
+                    key={tone}
+                    id={`${markerId}-${tone}`}
+                    data-team-tone={tone}
+                    viewBox='0 0 8 8'
+                    refX='7'
+                    refY='4'
+                    markerWidth='6'
+                    markerHeight='6'
+                    orient='auto'
+                  >
+                    <path d='M0,0 L8,4 L0,8 z' className={styles.arrow} />
+                  </marker>
+                ))}
               </defs>
-              {layout.edges.map((edge) => (
-                <path
-                  key={edge.id}
-                  d={edgePath(edge)}
-                  className={edge.open ? `${styles.edge} ${styles.edgeOpen}` : styles.edge}
-                  markerEnd={`url(#${markerId}-${edge.open ? 'open' : 'done'})`}
-                  data-open={edge.open ? 'true' : 'false'}
-                />
-              ))}
+              {layout.edges.map((edge) => {
+                // The dependency determines the arrow colour. Folded nodes contain finished tasks only.
+                const source = summaries.get(edge.from)?.tone;
+                const tone = !edge.open ? 'done' : source === 'testing' ? 'running' : (source ?? 'waiting');
+                return (
+                  <path
+                    key={edge.id}
+                    d={edgePath(edge)}
+                    className={styles.edge}
+                    data-team-tone={tone}
+                    markerEnd={`url(#${markerId}-${tone})`}
+                    data-open={edge.open}
+                  />
+                );
+              })}
             </svg>
             {layout.nodes.map((node) =>
               node.kind === 'task' ? (
@@ -203,44 +225,8 @@ const TaskGraphView: React.FC<Props> = ({ tasks, describe, toneLabels, onSelect 
             )}
           </div>
         ) : (
-          <div className={styles.empty}>
-            {shownCount === 0
-              ? t('team.efficiency.graph.empty', { defaultValue: 'No open tasks.' })
-              : t('team.efficiency.graph.noLinks', { defaultValue: 'None of these tasks depend on each other.' })}
-          </div>
+          <div className={styles.empty}>{t('team.efficiency.graph.empty', { defaultValue: 'No open tasks.' })}</div>
         )}
-
-        {layout.isolated.length > 0 ? (
-          <section className={styles.independent} data-testid='task-graph-independent'>
-            <div className={styles.sectionTitle}>
-              {t('team.efficiency.graph.independent', { defaultValue: 'Independent tasks' })} · {layout.isolated.length}
-            </div>
-            <ul className={styles.independentList}>
-              {layout.isolated.map((task) => {
-                const summary = summaries.get(task.id)!;
-                return (
-                  <li key={task.id}>
-                    <div
-                      role='button'
-                      tabIndex={0}
-                      className={styles.independentRow}
-                      data-tone={summary.tone}
-                      title={task.subject}
-                      onClick={() => onSelect(task)}
-                      onKeyDown={(event) => activateOnKey(event, () => onSelect(task))}
-                    >
-                      <span className={styles.rowDot} />
-                      <span className={styles.rowTitle}>
-                        <span className={styles.id}>#{summary.shortId}</span> {task.subject}
-                      </span>
-                      <span className={styles.rowMeta}>{metaLine(summary, task)}</span>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        ) : null}
       </div>
     </div>
   );

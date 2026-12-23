@@ -1,71 +1,46 @@
 .strip {
-  display: flex;
-  align-items: stretch;
-  gap: 8px;
-  overflow-x: auto;
-  flex-shrink: 0;
+  --agent-height: 54px;
+  --agent-gap: 6px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(218px, 100%), 1fr));
+  gap: var(--agent-gap);
+  align-content: start;
+  min-width: 0;
+  min-height: var(--agent-height);
+  max-height: calc(3 * var(--agent-height) + 2 * var(--agent-gap));
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
 }
 
 .chip {
+  position: relative;
   box-sizing: border-box;
-  display: flex;
-  flex: 1 1 140px;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 140px;
-  max-width: 280px;
-  padding: 6px 10px 7px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(48%);
+  grid-template-rows: 20px 16px;
+  align-items: center;
+  gap: 2px 6px;
+  min-width: 0;
+  height: var(--agent-height);
+  padding: 6px 10px 8px;
   border: 1px solid var(--color-border-2);
-  border-radius: 10px;
-  background: var(--color-bg-1);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--team-tone) 4%, var(--color-bg-1));
 }
 
-.chip[data-tone='danger'] {
-  border-color: rgba(var(--danger-6), 0.7);
+.chip:focus-within,
+.chip:hover {
+  border-color: var(--color-border-3);
 }
 
-.chip[data-tone='warning'] {
-  border-color: rgba(var(--warning-6), 0.7);
-}
-
-.chip[data-dormant='true'] {
-  opacity: 0.75;
-}
-
-[data-tone='success'] {
-  --tone: rgb(var(--success-6));
-}
-
-[data-tone='warning'] {
-  --tone: rgb(var(--warning-6));
-}
-
-[data-tone='danger'] {
-  --tone: rgb(var(--danger-6));
-}
-
-[data-tone='info'] {
-  --tone: rgb(var(--arcoblue-6));
-}
-
-[data-tone='neutral'] {
-  --tone: var(--color-text-3);
-}
-
-.head {
+.head,
+.status,
+.taskLine {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   min-width: 0;
-  height: 22px;
-}
-
-.dot {
-  flex-shrink: 0;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--tone);
 }
 
 .crown {
@@ -74,22 +49,31 @@
   line-height: 0;
 }
 
-.name {
+.name,
+.statusLabel,
+.task,
+.model,
+.detail {
   min-width: 0;
   overflow: hidden;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--color-text-1);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.nameButton {
-  border-radius: 4px;
+.name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-1);
+}
+
+.nameButton,
+.task {
+  border-radius: 3px;
   cursor: pointer;
 }
 
-.nameButton:hover {
+.nameButton:hover,
+.task:hover {
   text-decoration: underline;
 }
 
@@ -104,7 +88,10 @@
   flex-shrink: 0;
   align-items: center;
   gap: 2px;
-  margin-inline-start: auto;
+}
+
+.headEnd:empty {
+  display: none;
 }
 
 .lock {
@@ -117,64 +104,85 @@
 }
 
 .status {
-  overflow: hidden;
   font-size: 11px;
-  line-height: 16px;
-  color: var(--color-text-2);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.statusLabel {
   font-weight: 600;
-  color: var(--tone);
+  line-height: 16px;
+  color: var(--team-ink);
 }
 
-.chip[data-tone='neutral'] .statusLabel {
-  color: var(--color-text-2);
+.dot {
+  flex: 0 0 6px;
+  height: 6px;
+  border-radius: 50%;
 }
 
 .taskLine {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-}
-
-.task {
-  min-width: 0;
-  overflow: hidden;
-  border-radius: 4px;
+  grid-column: 1 / -1;
   font-size: 12px;
   line-height: 16px;
-  color: var(--color-text-1);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.task:hover {
-  text-decoration: underline;
-}
-
-.more {
-  flex-shrink: 0;
-  font-size: 11px;
   color: var(--color-text-2);
 }
 
+.detail,
+.more {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.detail {
+  max-width: 100%;
+}
+
+.detail:not(:only-child) {
+  margin-inline-start: auto;
+  max-width: 55%;
+}
+
+.detail[data-retry='true']:only-child {
+  font-size: 12px;
+}
+
 .context {
-  margin-top: 2px;
+  position: absolute;
+  inset: auto 10px 2px;
+  line-height: 0;
+}
+
+.context :global(.arco-progress) {
+  display: flex;
 }
 
 .add {
-  display: flex;
-  align-items: center;
+  display: grid;
+  min-width: 0;
+  min-height: 32px;
+}
+
+.add :global(.arco-btn) {
+  height: 100%;
+  border-radius: 8px;
+  color: var(--color-text-2);
 }
 
 .foreignLocks {
+  grid-column: 1 / -1;
+  order: 1;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 4px;
+}
+
+.foreignLocks :global(.arco-tag) {
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.chip[data-expanded] {
+  cursor: pointer;
+}
+.chip[data-expanded='true'] {
+  border-color: var(--team-ink);
+  background: var(--team-wash);
 }

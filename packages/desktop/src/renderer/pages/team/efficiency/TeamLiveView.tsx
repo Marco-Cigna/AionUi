@@ -8,9 +8,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Button } from '@arco-design/web-react';
 import { useTranslation } from 'react-i18next';
 import type { ITeamSlotWork, ITeamTaskItem, TeamAssistant, TTeamUsageSummary } from '@/common/types/team/teamTypes';
-import type { TeamMemberDisplayStatus } from './teamBoardState';
+import type { WorkerTools } from './board/performance/useToolActivity';
+import { getAgentTone, type TeamMemberDisplayStatus } from './teamBoardState';
 
 type Props = {
+  workerTools?: WorkerTools;
   assistants: TeamAssistant[];
   slots: Readonly<Record<string, ITeamSlotWork | undefined>>;
   statuses: ReadonlyMap<string, TeamMemberDisplayStatus>;
@@ -40,18 +42,25 @@ const linkStyle: React.CSSProperties = {
 export const useWorkerActivity = (teamId: string, load: () => Promise<TTeamUsageSummary>) => {
   const loader = useRef(load);
   loader.current = load;
-  const [snapshot, setSnapshot] = useState<{ teamId: string; time: number; data: TTeamUsageSummary['live_workers'] }>();
+  const [snapshot, setSnapshot] = useState<{
+    teamId: string;
+    time: number;
+    data: TTeamUsageSummary['live_workers'];
+    usage: TTeamUsageSummary;
+  }>();
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let disposed = false;
     let busy = false;
     const refresh = async () => {
-      if (disposed || busy || document.hidden) return;
+      if (document.hidden) return;
+      if (disposed || busy) return;
       busy = true;
       try {
         const result = await loader.current();
-        if (!disposed) {
-          setSnapshot({ teamId, time: Date.now(), data: result.live_workers });
+        if (!disposed && !document.hidden) {
+          const time = Date.now();
+          setSnapshot({ teamId, time, data: result.live_workers, usage: result });
           setFailed(false);
         }
       } catch {
@@ -73,6 +82,7 @@ export const useWorkerActivity = (teamId: string, load: () => Promise<TTeamUsage
 };
 
 export const TeamLiveView = ({
+  workerTools,
   assistants,
   slots,
   statuses,
@@ -88,16 +98,16 @@ export const TeamLiveView = ({
     <div
       data-testid='team-live'
       style={{
-        height: '100%',
+        maxHeight: 'min(32vh, 290px)',
         overflow: 'auto',
-        padding: 12,
+        padding: 0,
         boxSizing: 'border-box',
         color: text,
         overflowWrap: 'anywhere',
         fontVariantNumeric: 'tabular-nums',
       }}
     >
-      <div role='status' style={{ paddingBottom: 10, fontSize: 12, color: secondary }}>
+      <div role='status' style={{ paddingBottom: 4, fontSize: 12, color: secondary }}>
         {failed
           ? t('team.operations.error')
           : snapshot
@@ -115,6 +125,7 @@ export const TeamLiveView = ({
       >
         {assistants.map((member) => {
           const id = member.slot_id;
+          const tools = workerTools?.get(id);
           const lead = member.role === 'leader';
           const work = slots[id];
           const live = snapshot?.data?.[id];
@@ -140,21 +151,16 @@ export const TeamLiveView = ({
                       : work?.active_turn_id
                         ? 'active'
                         : status;
-          const caution = ['approval', 'quota', 'failed', 'blocked', 'paused', 'resource', 'stalled'].includes(phase);
-          const dot = caution
-            ? 'rgb(var(--orange-6))'
-            : phase === 'active' || live?.check_since
-              ? 'rgb(var(--green-6))'
-              : 'var(--color-text-3)';
           return (
             <section
               key={id}
+              data-team-tone={getAgentTone(phase)}
               style={{
                 border: '1px solid var(--color-border-2)',
                 borderRadius: 10,
                 minWidth: 0,
                 padding: 14,
-                background: 'var(--color-bg-2)',
+                background: 'color-mix(in srgb, var(--team-tone) 4%, var(--color-bg-2))',
               }}
             >
               <div
@@ -187,16 +193,19 @@ export const TeamLiveView = ({
                     lineHeight: '18px',
                     fontWeight: 500,
                     color: text,
-                    background: 'var(--color-fill-2)',
+                    background: 'var(--team-wash)',
                     borderRadius: 12,
                     padding: '3px 9px',
                   }}
                 >
                   <span
                     aria-hidden
-                    style={{ width: 8, height: 8, borderRadius: '50%', background: dot, flexShrink: 0 }}
+                    data-team-dot=''
+                    style={{ width: 7, height: 7, borderRadius: '50%', flexShrink: 0 }}
                   />
-                  {t(`team.efficiency.memberState.${phase}`, { defaultValue: phase })}
+                  {tools?.current && ['testing', 'checking', 'active'].includes(phase) && !stalledSlots.has(id)
+                    ? t('team.tools.' + tools.current)
+                    : t(`team.efficiency.memberState.${phase}`, { defaultValue: phase })}
                 </span>
               </div>
               <div style={{ fontSize: 12, color: secondary, lineHeight: 1.6, marginTop: 3 }}>
@@ -217,6 +226,11 @@ export const TeamLiveView = ({
                   {t('team.operations.last')} · {live?.last_progress_at ? clock(live.last_progress_at) : '—'}
                   {live?.activity === 'tool_call' ? ' · ' + t('team.operations.tool') : ''}
                 </span>
+                {tools?.last && !tools.current && (
+                  <span>
+                    {t('team.tools.last')} · {t('team.tools.' + tools.last.action)} · {clock(tools.last.at)}
+                  </span>
+                )}
                 {live?.check_since ? (
                   <span>
                     {t('team.operations.check')} · {clock(live.check_since)}

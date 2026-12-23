@@ -56,6 +56,9 @@ vi.mock('@/renderer/utils/ui/focus', () => ({
 }));
 
 import { useConversationActions } from '@/renderer/pages/conversation/GroupedHistory/hooks/useConversationActions';
+import { ipcBridge } from '@/common';
+import { emitter } from '@/renderer/utils/emitter';
+import { Modal, Message } from '@arco-design/web-react';
 
 const makeConversation = (id: string, type: TChatConversation['type']): TChatConversation =>
   ({
@@ -68,17 +71,62 @@ const makeConversation = (id: string, type: TChatConversation['type']): TChatCon
     model: {},
   }) as TChatConversation;
 
-const renderActions = (onSessionClick?: () => void) =>
+const renderActions = (onSessionClick?: () => void, selected = new Set<string>(), setSelected = vi.fn()) =>
   renderHook(() =>
     useConversationActions({
       batchMode: false,
       onSessionClick,
-      selectedConversationIds: new Set(),
-      setSelectedConversationIds: vi.fn(),
+      selectedConversationIds: selected,
+      setSelectedConversationIds: setSelected,
       toggleSelectedConversation: vi.fn(),
       markAsRead: vi.fn(),
     })
   );
+
+describe('direct sidebar deletion', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    routeState.id = 'current-conversation';
+    vi.spyOn(Message, 'success').mockImplementation(vi.fn());
+    vi.spyOn(Message, 'error').mockImplementation(vi.fn());
+    vi.spyOn(Modal, 'confirm').mockImplementation(vi.fn());
+  });
+
+  it('waits for confirmation, refreshes the list and leaves the deleted chat', async () => {
+    const { result } = renderActions();
+    const remove = vi.mocked(ipcBridge.conversation.remove.invoke).mockResolvedValue(true);
+    act(() => result.current.handleDelete(makeConversation('current-conversation', 'acp')));
+    const dialog = vi.mocked(Modal.confirm).mock.calls[0][0];
+    expect(dialog.okButtonProps?.status).toBe('danger');
+    expect(dialog.content).toContain('conversation.history.deleteWorkspaceWarning');
+    expect(remove).not.toHaveBeenCalled();
+    await act(async () => {
+      await dialog.onOk?.();
+    });
+    expect(remove).toHaveBeenCalledWith({ id: 'current-conversation' });
+    expect(emitter.emit).toHaveBeenCalledWith('conversation.deleted', 'current-conversation');
+    expect(emitter.emit).toHaveBeenCalledWith('chat.history.refresh');
+    expect(navigateMock).toHaveBeenCalledWith('/', { replace: true });
+  });
+
+  it('keeps failed batch items selected and leaves the active chat alone', async () => {
+    const setSelected = vi.fn();
+    const { result } = renderActions(undefined, new Set(['a', 'b', 'c']), setSelected);
+    vi.mocked(ipcBridge.conversation.remove.invoke)
+      .mockResolvedValueOnce(true)
+      .mockResolvedValueOnce(false)
+      .mockRejectedValueOnce(new Error('busy'));
+    act(() => result.current.handleDelete());
+    await act(async () => {
+      await vi.mocked(Modal.confirm).mock.calls[0][0].onOk?.();
+    });
+    expect(setSelected).toHaveBeenCalledWith(new Set(['b', 'c']));
+    expect(emitter.emit).toHaveBeenCalledWith('conversation.deleted', 'a');
+    expect(emitter.emit).not.toHaveBeenCalledWith('conversation.deleted', 'b');
+    expect(Message.error).toHaveBeenCalled();
+    expect(navigateMock).not.toHaveBeenCalled();
+  });
+});
 
 describe('create scheduled task conversation action', () => {
   beforeEach(() => {

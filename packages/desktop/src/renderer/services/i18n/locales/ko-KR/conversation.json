@@ -20,6 +20,7 @@
     "skillsMarketDetails": "자세히 >>"
   },
   "history": {
+    "deleteWorkspaceWarning": "선택한 채팅용 임시 작업 공간의 파일도 삭제될 수 있습니다.",
     "recents": "최근",
     "today": "오늘",
     "yesterday": "어제",

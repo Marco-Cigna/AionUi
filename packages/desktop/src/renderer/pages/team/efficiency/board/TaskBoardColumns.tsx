@@ -31,25 +31,6 @@ const COLUMN_ORDER: TaskBucket[] = ['blocked', 'ready', 'running', 'waiting', 'r
 const DONE_PREVIEW = 10;
 const PREREQ_PREVIEW = 2;
 
-/** Tag colour by how urgently a state needs someone. */
-const STATE_COLOR: Record<CardState, string> = {
-  verifying: 'arcoblue',
-  verified: 'green',
-  repair: 'orange',
-  escalated: 'red',
-  testing: 'green',
-  checking: 'green',
-  failed: 'red',
-  approval: 'red',
-  quota: 'orange',
-  paused: 'orange',
-  stalled: 'orange',
-  resource: 'gold',
-  queued: 'arcoblue',
-  starting: 'arcoblue',
-  assigned: 'gray',
-};
-
 const activateOnKey = (event: React.KeyboardEvent, action: () => void) => {
   if (event.key !== 'Enter' && event.key !== ' ') return;
   event.preventDefault();
@@ -93,23 +74,22 @@ const TaskCardItem: React.FC<{
       role='button'
       tabIndex={0}
       className={styles.card}
-      data-tone={summary.tone}
+      data-team-tone={summary.tone}
       data-testid='team-board-card'
       onClick={onSelect}
       onKeyDown={(event) => activateOnKey(event, onSelect)}
       title={task.subject}
     >
       <span className={styles.title}>
+        {summary.tone === 'running' || summary.tone === 'testing' ? (
+          <span aria-hidden data-team-dot='' className={styles.activeDot} />
+        ) : null}
         <span className={styles.id}>#{summary.shortId}</span>
         {task.subject}
       </span>
-      {cardState || task.exclusive_resource ? (
+      {cardState || summary.toolLabel || task.exclusive_resource ? (
         <span className={styles.tags}>
-          {cardState ? (
-            <Tag size='small' color={STATE_COLOR[cardState]}>
-              {summary.label}
-            </Tag>
-          ) : null}
+          {cardState || summary.toolLabel ? <span data-team-label=''>{summary.toolLabel ?? summary.label}</span> : null}
           {task.exclusive_resource ? (
             <Tag size='small' icon={<Lock theme='outline' size='11' fill='currentColor' />}>
               {task.exclusive_resource}
@@ -155,7 +135,7 @@ const TaskBoardColumns: React.FC<Props> = ({
             data-empty={items.length === 0 ? 'true' : 'false'}
             data-testid={`team-board-column-${key}`}
           >
-            <div className={styles.header} data-tone={key}>
+            <div className={styles.header} data-team-tone={key}>
               <span className={styles.headerLabel}>
                 <span className={styles.headerDot} />
                 {labels[key]}
@@ -172,6 +152,7 @@ const TaskBoardColumns: React.FC<Props> = ({
                         role='button'
                         tabIndex={0}
                         className={styles.doneRow}
+                        data-team-tone='done'
                         title={task.subject}
                         onClick={() => onSelect(task)}
                         onKeyDown={(event) => activateOnKey(event, () => onSelect(task))}

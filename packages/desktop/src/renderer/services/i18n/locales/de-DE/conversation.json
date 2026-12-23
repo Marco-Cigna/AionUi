@@ -20,6 +20,7 @@
     "skillsMarketDetails": "Mehr anzeigen >>"
   },
   "history": {
+    "deleteWorkspaceWarning": "Auch Dateien in temporären Arbeitsbereichen dieser Chats können gelöscht werden.",
     "recents": "Zuletzt",
     "noHistory": "Kein Chatverlauf",
     "deleteTitle": "Löschen",

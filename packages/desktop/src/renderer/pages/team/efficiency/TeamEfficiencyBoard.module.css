@@ -59,3 +59,87 @@
   flex: 1;
   min-height: 0;
 }
+
+.detail {
+  flex: 0 1 auto;
+  min-height: 72px;
+  overflow: auto;
+}
+
+.viewBar {
+  overflow-x: auto;
+  flex-shrink: 0;
+}
+.viewBar :global(.arco-radio-button-checked),
+.viewBar :global(.arco-radio-checked) {
+  color: var(--color-text-1);
+  background: var(--color-fill-3);
+  font-weight: 600;
+}
+
+.timeline {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.filters {
+  display: flex;
+  gap: 8px;
+  padding: 10px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--color-border-2);
+}
+.filters > :first-child {
+  flex: 2 1 165px;
+  min-width: 0;
+}
+.filters :global(.arco-select) {
+  flex: 1 1 136px;
+  min-width: 0;
+}
+.history {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 14px 16px;
+}
+.history [data-testid='activity-message-card'] {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--color-border-1);
+  border-radius: 0;
+  padding: 10px 6px;
+  overflow-wrap: anywhere;
+}
+.history [data-testid='activity-message-card']:hover {
+  background: var(--color-fill-1);
+}
+.history [data-testid='activity-message-card'] > div:last-child:empty {
+  display: none;
+}
+.history time {
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  color: var(--color-text-2);
+}
+.day {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--color-text-2);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 13px 0 5px;
+}
+.day::after {
+  content: '';
+  height: 1px;
+  background: var(--color-border-2);
+  flex: 1;
+}
+.center {
+  padding: 16px;
+  text-align: center;
+  color: var(--color-text-2);
+}

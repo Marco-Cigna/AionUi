@@ -20,6 +20,7 @@
     "skillsMarketDetails": "Voir plus >>"
   },
   "history": {
+    "deleteWorkspaceWarning": "Les fichiers des espaces de travail temporaires créés pour ces conversations peuvent aussi être supprimés.",
     "recents": "Récents",
     "noHistory": "Aucun historique de chat",
     "deleteTitle": "Supprimer",

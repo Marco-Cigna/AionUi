@@ -296,7 +296,7 @@ describe('useAutoScroll', () => {
     expect(result.current.showScrollButton).toBe(true);
   });
 
-  it('treats wheel-driven user scroll as manual intervention even inside the programmatic guard window', () => {
+  it('respects an upward wheel scroll immediately after following', () => {
     const scroller = createScroller({ scrollTop: 600 });
     const content = createContent();
     const { result } = renderHook(() =>
@@ -361,6 +361,38 @@ describe('useAutoScroll', () => {
       top: 600,
       behavior: 'auto',
     });
+  });
+
+  it('keeps a history jump in place when new output arrives before the next frame', () => {
+    const scroller = createScroller();
+    const { result } = renderHook(() => useAutoScroll({ messages: [createLeftMessage('lead')], itemCount: 1 }));
+    attachElements(result, scroller, createContent());
+    const target = document.createElement('div');
+    target.scrollIntoView = vi.fn();
+    act(() => {
+      result.current.scrollElementIntoView(target);
+      resizeObserverCallback?.([], {} as ResizeObserver);
+      vi.runAllTimers();
+    });
+    expect(scroller.scrollTo).not.toHaveBeenCalled();
+    expect(result.current.showScrollButton).toBe(true);
+  });
+
+  it('resumes following when the reader scrolls back to the bottom manually', () => {
+    const scroller = createScroller();
+    const { result } = renderHook(() => useAutoScroll({ messages: [createLeftMessage('lead')], itemCount: 1 }));
+    attachElements(result, scroller, createContent());
+    act(() => {
+      vi.runAllTimers();
+    });
+    fireScroll(result.current.handleScroll, scroller, 240);
+    fireScroll(result.current.handleScroll, scroller, 600);
+    Object.defineProperty(scroller, 'scrollHeight', { value: 1480 });
+    act(() => {
+      resizeObserverCallback?.([], {} as ResizeObserver);
+      vi.runAllTimers();
+    });
+    expect(scroller.scrollTop).toBe(1080);
   });
 
   it('scrolls a target element into view for explicit message jumps', () => {

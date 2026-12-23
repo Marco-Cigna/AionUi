@@ -24,6 +24,7 @@ import { initMainAdapterWithWindow } from './common/adapter/main';
 import { ipcBridge } from './common';
 import { initializeProcess } from './process';
 import { startBackendOrExit } from './process/startup/backendStartup';
+import { StartupSplash } from './process/startup/startupSplash';
 import { assertStartupArchitectureCompatible } from './process/startup/architectureCompatibility';
 import { classifyBackendStartupFailure } from './process/startup/backendStartupFailure';
 import { installQuitCleanup } from './process/startup/quitCleanup';
@@ -36,7 +37,7 @@ import { resolveBinaryPath } from '@process/backend';
 import './process/bridge/feedbackBridge';
 import { START_ON_BOOT_WINDOWS_ARG, wasLaunchedAtLogin } from '@process/bridge/applicationBridge';
 import { onLanguageChanged } from './process/bridge/systemSettingsBridge';
-import { setInitialLanguage } from '@process/services/i18n';
+import i18n, { setInitialLanguage } from '@process/services/i18n';
 import { setupApplicationMenu } from './process/utils/appMenu';
 import { startWebHost } from '@aionui/web-host';
 import { initializeZoomFactor, setupZoomForWindow } from './process/utils/zoom';
@@ -116,8 +117,13 @@ if (!gotTheLock) {
       return;
     }
 
-    // Skip window creation if app hasn't finished initializing
-    if (!appReadyDone) return;
+    if (!appReadyDone || startupSplash.visible()) {
+      if (process.platform === 'win32') {
+        requestedForeground = true;
+        if (app.isReady()) showStartup();
+      }
+      return;
+    }
 
     if (app.isReady()) {
       showOrCreateMainWindow({
@@ -220,6 +226,19 @@ let isExplicitQuit = false;
 // causing the renderer to load and compete with initStorage on the serial configFile queue,
 // which blocks startup for 100-265 seconds.
 let appReadyDone = false;
+let requestedForeground = false;
+const startupSplash = new StartupSplash();
+function showStartup() {
+  if (process.platform !== 'win32' || isWebUIMode || isVersionMode || isResetPasswordMode || isE2ETestMode) return;
+  if (!requestedForeground && wasLaunchedAtLogin()) return;
+  startupSplash.show({
+    starting: i18n.t('update.startup.starting'),
+    database: i18n.t('update.startup.database'),
+    agents: i18n.t('update.startup.agents'),
+    recovery: i18n.t('update.startup.recovery'),
+    opening: i18n.t('update.startup.opening'),
+  });
+}
 
 let mainWindow: BrowserWindow;
 const backendManager = new BackendLifecycleManager(
@@ -515,6 +534,7 @@ const createWindow = ({ showOnReady = true }: { showOnReady?: boolean } = {}): v
     },
   });
   console.log(`[AionUi] Main window created (id=${mainWindow.id})`);
+  mainWindow.once('show', () => startupSplash.finish());
 
   scheduleStartupLogReport(mainWindow);
 
@@ -696,6 +716,7 @@ const handleAppReady = async (): Promise<void> => {
   const t0 = performance.now();
   const mark = (label: string) => console.log(`[AionUi:ready] ${label} +${Math.round(performance.now() - t0)}ms`);
   mark('start');
+  showStartup();
 
   if (!app.isPackaged) {
     try {
@@ -850,6 +871,7 @@ const handleAppReady = async (): Promise<void> => {
           },
           {
             allowPendingOnHealthTimeout: !(isWebUIMode || isResetPasswordMode),
+            onStartupStage: (stage) => startupSplash.advance(stage),
             onHealthTimeout: async (error) => {
               markBackendStartupFailed(error);
               // Hard rule: while the process is still alive, a health timeout is a
@@ -902,6 +924,7 @@ const handleAppReady = async (): Promise<void> => {
     }
   }
 
+  startupSplash.advance('opening');
   // One-shot backend migrations are deferred until after the renderer finishes
   // loading. Some migration steps (ConfigStorage.get, ipcBridge.listProviders)
   // route through the renderer via BroadcastChannel; running them here would
@@ -1022,7 +1045,7 @@ const handleAppReady = async (): Promise<void> => {
       }
     }
 
-    const showMainWindowOnReady = !(wasLaunchedAtLogin() && getCloseToTrayEnabled());
+    const showMainWindowOnReady = requestedForeground || !(wasLaunchedAtLogin() && getCloseToTrayEnabled());
 
     createWindow({ showOnReady: showMainWindowOnReady });
     appReadyDone = true;
@@ -1159,6 +1182,7 @@ installQuitCleanup({
   setIsQuitting,
   markExplicitQuit: () => {
     isExplicitQuit = true;
+    startupSplash.finish();
   },
   destroyTray,
   disposeCronResumeListener: () => {

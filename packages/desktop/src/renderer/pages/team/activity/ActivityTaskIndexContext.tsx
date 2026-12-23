@@ -5,9 +5,11 @@
  */
 
 import { createContext, useContext } from 'react';
+import type { TaskSummary } from '../efficiency/teamBoardState';
 import type { BlockerInfo } from './useBlockerTaskResolver';
 
 export type ActivityTaskIndex = {
+  summaries?: ReadonlyMap<string, TaskSummary & { updatedAt: number }>;
   resolve: (id: string) => BlockerInfo | undefined;
   /**
    * Scrolls a loaded card into view + highlights it. Returns false if the card

@@ -83,10 +83,11 @@ const QueueButton: React.FC<{
       }
     >
       <Button
-        size='mini'
+        className={styles.control}
+        size='small'
         status={status}
         data-testid={testId}
-        icon={<Attention theme='outline' size='12' fill='currentColor' />}
+        icon={<Attention theme='outline' size='16' fill='currentColor' />}
       >
         {label} · {tasks.length}
       </Button>
@@ -185,7 +186,7 @@ const UsagePanel: React.FC<{
   );
 };
 
-/** One-line team status: progress, dispatch state, what needs attention, and the team actions. */
+/** Team status: progress, dispatch state, what needs attention, and the team actions. */
 const TeamStatusBar: React.FC<Props> = ({
   doneCount,
   totalCount,
@@ -259,19 +260,19 @@ const TeamStatusBar: React.FC<Props> = ({
           onSelectTask={onSelectTask}
         />
       ) : null}
-      <span className={styles.spacer} />
       <div className={styles.actions}>
         <Button
-          size='mini'
+          className={styles.control}
+          size='small'
           type={settings.paused ? 'primary' : 'secondary'}
           status={settings.paused ? 'success' : 'warning'}
           loading={busyAction === 'pause'}
           disabled={!settingsAvailable}
           icon={
             settings.paused ? (
-              <Play theme='outline' size='12' fill='currentColor' />
+              <Play theme='outline' size='16' fill='currentColor' />
             ) : (
-              <PauseOne theme='outline' size='12' fill='currentColor' />
+              <PauseOne theme='outline' size='16' fill='currentColor' />
             )
           }
           onClick={onTogglePause}
@@ -283,8 +284,9 @@ const TeamStatusBar: React.FC<Props> = ({
         {leadSlotId ? (
           <Tooltip content={t('team.efficiency.resetLeadTooltip', { defaultValue: 'Reset Lead via state.md' })}>
             <Button
-              size='mini'
-              icon={<Refresh theme='outline' size='12' fill='currentColor' />}
+              className={styles.control}
+              size='small'
+              icon={<Refresh theme='outline' size='16' fill='currentColor' />}
               loading={busyAction === `handoff:${leadSlotId}`}
               onClick={onResetLead}
             >
@@ -300,9 +302,10 @@ const TeamStatusBar: React.FC<Props> = ({
           content={<UsagePanel usage={usage} doneCount={doneCount} leadSlotId={leadSlotId} workerCount={workerCount} />}
         >
           <Button
-            size='mini'
+            className={styles.control}
+            size='small'
             data-testid='team-status-usage'
-            icon={<ChartHistogram theme='outline' size='12' fill='currentColor' />}
+            icon={<ChartHistogram theme='outline' size='16' fill='currentColor' />}
           >
             {t('team.efficiency.usageBtn', { defaultValue: 'Usage' })}
           </Button>

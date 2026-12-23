@@ -102,5 +102,13 @@
     "attentionTitle": "Update needs attention",
     "restartNow": "Restart now",
     "retry": "Try again"
+  },
+  "startup": {
+    "starting": "Starting AionUi…",
+    "database": "Opening the local database…",
+    "recovery": "Checking for interrupted worker activity…",
+    "opening": "Opening your workspace…",
+    "launchFailed": "Update installed. No AionUi window detected.",
+    "agents": "Loading agents and services…"
   }
 }

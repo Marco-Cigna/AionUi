@@ -55,7 +55,7 @@ export function useTeamEfficiency(team_id: string, assistants: TeamAssistant[]) 
 
   const { data: cachedTasks, mutate: mutateTasks } = useSWR<ITeamTaskItem[]>(
     team_id ? `team-board-tasks/${team_id}` : null,
-    () => ipcBridge.team.listTasks.invoke({ team_id, limit: 500 }),
+    () => ipcBridge.team.listTasks.invoke({ team_id, limit: 500, include_open: true }),
     { refreshInterval: 60_000, revalidateOnFocus: true }
   );
 

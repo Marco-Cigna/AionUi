@@ -92,6 +92,27 @@ describe('resolveForkUpdate', () => {
 const describeWindows = process.platform === 'win32' ? describe : describe.skip;
 
 describeWindows('buildInstallScript', () => {
+  it('shows localized progress outside Electron and checks for failure before restarting', () => {
+    const script = buildInstallScript({
+      appPid: 123,
+      installDir: 'App',
+      installer: 'setup.exe',
+      logFile: 'install.log',
+      labels: { installing: "L'installation", failed: 'Failed', opening: 'Opening', launchFailed: 'Window missing' },
+      relaunch: true,
+    });
+    expect(script).toContain("Text = 'L''installation'");
+    expect(script).toContain('while (!$p.HasExited) { Pause-Update }');
+    expect(script.indexOf('$window.Show()')).toBeLessThan(script.indexOf('Get-Process -Id 123'));
+    expect(script).toContain('if ($p.ExitCode -ne 0)');
+    expect(script.indexOf('if ($p.ExitCode -ne 0)')).toBeLessThan(script.indexOf("Log 'Started AionUi'"));
+    expect(script).toContain('$window.Dispose()');
+    expect(script).toContain('$desktop.MainWindowHandle -ne [IntPtr]::Zero');
+    expect(script).toContain("$title.Text = 'Opening'");
+    expect(script).toContain("if ($reopening) { 'Window missing' }");
+    expect(script.indexOf("Log 'AionUi window visible'")).toBeLessThan(script.lastIndexOf('$window.Dispose()'));
+  });
+
   it('waits for the app to exit, runs the installer silently into the install folder and logs it', async () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), "aionui-fork-update-'quote "));
     try {

@@ -1,6 +1,20 @@
+import type { IResponseMessage } from '@/common/adapter/ipcBridge';
+import {
+  classifyTool,
+  currentAction,
+  handleFrame,
+  lastAction,
+  checkAction,
+} from '@/renderer/pages/team/efficiency/board/performance/toolActivity';
 import { describe, expect, it } from 'vitest';
 import { createInstance } from 'i18next';
 import teamStrings from '@/renderer/services/i18n/locales/en-US/team.json';
+import {
+  utilisation,
+  availableIdle,
+  period,
+  hour,
+} from '@/renderer/pages/team/efficiency/board/performance/performance';
 import type { ITeamSlotWork, ITeamTaskItem } from '@/common/types/team/teamTypes';
 import {
   getAgentTone,
@@ -9,7 +23,7 @@ import {
   getTaskDisplay,
   getTeamMemberStatus,
   isStalledTask,
-  memberStatusColor,
+  getTaskTone,
   mergeBoardTask,
   needsLeadAttention,
   shortTaskId,
@@ -245,17 +259,20 @@ describe('team board execution states', () => {
     expect(getTeamMemberStatus(undefined, 'ready', false, false)).toBe('unknown');
   });
 
+  it('distinguishes a stalled task from a wait while preserving completed work', () => {
+    expect(getTaskTone({ bucket: 'waiting', state: 'assigned' }, true)).toBe('stalled');
+    expect(getTaskTone({ bucket: 'done', state: 'verified' }, true)).toBe('done');
+    expect(getTaskTone(undefined)).toBe('ready');
+  });
+
   it.each([
-    ['active', 'green'],
-    ['idle', 'gray'],
-    ['unknown', 'gray'],
-    ['blocked', 'red'],
-    ['failed', 'red'],
-    ['quota', 'red'],
-    ['approval', 'red'],
-    ['paused', 'red'],
-  ] as const)('shows %s workers in %s', (status, color) => {
-    expect(memberStatusColor(status)).toBe(color);
+    ['testing', 'testing'],
+    ['checking', 'testing'],
+    ['verifying', 'testing'],
+    ['failed', 'blocked'],
+    ['resource', 'waiting'],
+  ] as const)('resolves %s independently of the column', (state, tone) => {
+    expect(getTaskTone({ bucket: 'waiting', state })).toBe(tone);
   });
 
   it('shows a real approval before counting active execution', () => {
@@ -353,6 +370,17 @@ describe('team board attention rules', () => {
     expect(isStalledTask(task, display, 'idle', 180000)).toBe(false);
   });
 
+  it('uses only matching active task reports when the run snapshot is missing', () => {
+    const live = { phase: 'running', active_task: task.id, started_at: 1000, queued: 0 };
+    expect(withWorkerActivity(assigned, task, live, undefined, false, 2000, false).bucket).toBe('running');
+    expect(
+      withWorkerActivity(assigned, task, { ...live, active_task: 'other' }, undefined, false, 2000, false).state
+    ).toBe('assigned');
+    expect(withWorkerActivity(assigned, task, live, { state: 'idle' } as ITeamSlotWork, false, 2000, false).state).toBe(
+      'assigned'
+    );
+  });
+
   it('requires confirmed inactivity after the most recent progress or idle transition', () => {
     const live = { phase: 'assigned', queued: 0, last_progress_at: 130000 };
     const work = { idle_since_ms: 150000 } as ITeamSlotWork;
@@ -389,13 +417,16 @@ describe('team board attention rules', () => {
   });
 
   it.each([
-    ['active', false, 'success'],
-    ['approval', false, 'danger'],
-    ['failed', false, 'danger'],
-    ['quota', false, 'warning'],
-    ['paused', false, 'warning'],
-    ['idle', true, 'warning'],
-    ['starting', false, 'info'],
+    ['active', false, 'running'],
+    ['completed', false, 'done'],
+    ['testing', false, 'testing'],
+    ['checking', false, 'testing'],
+    ['approval', false, 'blocked'],
+    ['failed', false, 'blocked'],
+    ['quota', false, 'waiting'],
+    ['paused', false, 'waiting'],
+    ['idle', true, 'stalled'],
+    ['starting', false, 'waiting'],
     ['idle', false, 'neutral'],
     ['dormant', false, 'neutral'],
   ] as const)('gives a %s agent (stalled: %s) the %s tone', (status, stalled, tone) => {
@@ -435,5 +466,97 @@ describe('Lead fallback suggestion', () => {
     expect(suggestLeadFallback('codex', { fallback_lead_backend: ' claude ', fallback_lead_model: ' ' })).toEqual({
       backend: 'claude',
     });
+  });
+});
+
+describe('performance evidence', () => {
+  it('uses active worker time and only counts eligible idle time as missed dispatch', () => {
+    const result = utilisation({
+      active_ms: 1200000,
+      observed_ms: hour,
+      by_slot: {
+        a: { work: 900000, checks: 180000, ready: 120000 },
+        b: { quota: 600000, dependency: 600000 },
+        c: { resource: 200000, idle: 800000, waiting: 200000 },
+      },
+    });
+    expect(result.rows.get('a')).toMatchObject({ busy: 1080000, total: 1200000 });
+    expect(result.missed).toBe(120000);
+    expect(result.efficiency).toBeCloseTo(0.9);
+    expect(utilisation().efficiency).toBeUndefined();
+    expect(
+      utilisation({ active_ms: 10000, observed_ms: 20000, by_slot: { a: { idle: 10000 } } }).efficiency
+    ).toBeUndefined();
+  });
+  it('excludes pending dependencies, checks, queues and unknown slots from free workers', () => {
+    const idle = { phase: 'idle', queued: 0 };
+    expect(availableIdle('a', [], idle)).toBe(true);
+    expect(availableIdle('a', [{ status: 'pending', owner: 'a' } as ITeamTaskItem], idle)).toBe(false);
+    expect(availableIdle('a', [], { ...idle, checks: [{ state: 'testing' }] })).toBe(false);
+    expect(availableIdle('a', [], { ...idle, queued: 1 })).toBe(false);
+    expect(availableIdle('a', [])).toBe(false);
+  });
+  it('labels a week in days and shorter windows in hours', () => {
+    expect(period(168)).toContain('7');
+    expect(period(24)).toContain('24');
+  });
+});
+
+const frame = (id: string, status: string, extra: Record<string, unknown> = {}, turn = 'a'): IResponseMessage => ({
+  type: 'tool_call',
+  data: { call_id: id, status, ...extra },
+  conversation_id: 'w',
+  msg_id: id,
+  turn_id: turn,
+});
+describe('tool-level status', () => {
+  it.each([
+    [{ name: 'read_file', args: { Path: 'foo.ts' } }, 'read'],
+    [{ name: 'Read file', args: { file_path: 'result.md' } }, 'review'],
+    [{ name: 'fileChange', args: { type: 'fileChange' } }, 'edit'],
+    [{ name: 'run_command', args: { CommandLine: 'Select-String needle file' } }, 'search'],
+    [{ name: 'Run task', args: { command: './gradlew.bat runClientGameTest' } }, 'minecraft'],
+    [{ name: 'Run task', args: { command: './gradlew.bat compileJava' } }, 'compile'],
+    [{ name: 'Run task', args: { command: 'cargo test' } }, 'testing'],
+    [{ name: 'Run task', args: { command: 'rg runClient build.gradle' } }, 'search'],
+    [{ name: 'web_search' }, 'web'],
+    [{ name: 'mcpToolCall', args: { tool: 'team_send_message' } }, 'message'],
+    [{ name: 'unknown', output: 'gradlew runClient' }, 'tool'],
+  ] as const)('uses structured signals for %j', (input, want) => expect(classifyTool(input)).toBe(want));
+  it('does not retain commands or tool output and resumes a concurrent tool on completion', () => {
+    const a = handleFrame(
+      undefined,
+      frame('a', 'running', { name: 'Read file', args: { file_path: 'private.txt' } }),
+      1000
+    );
+    const b = handleFrame(a, frame('b', 'running', { name: 'edit_file', output: 'secret' }), 1500);
+    expect(currentAction(b, undefined, undefined, 0, 1600)).toBe('edit');
+    expect(JSON.stringify([b, ...(b?.calls.values() ?? [])])).not.toMatch(/private|secret/);
+    const done = handleFrame(b, frame('b', 'completed'), 2000);
+    expect(currentAction(done, undefined, undefined, 0, 2100)).toBe('read');
+    expect(currentAction(done, undefined, undefined, 0, 26000)).toBeUndefined();
+    const failed = handleFrame(done, frame('a', 'error'), 2200);
+    expect(currentAction(failed, undefined, undefined, 0, 2300)).toBeUndefined();
+    expect(lastAction(failed, undefined)?.action).toBe('read');
+  });
+  it('ignores late completions, stale records, conflicting turns and queued checks', () => {
+    const a = handleFrame(undefined, frame('a', 'running', { name: 'edit_file' }), 1000);
+    expect(handleFrame(a, frame('b', 'completed', {}, 'prior'), 1100)).toBe(a);
+    expect(
+      currentAction(a, undefined, { state: 'running', active_turn_id: 'next' } as ITeamSlotWork, 1000, 1200)
+    ).toBeUndefined();
+    expect(currentAction(a, undefined, { state: 'idle' } as ITeamSlotWork, 1000, 1200)).toBeUndefined();
+    expect(
+      currentAction(undefined, { phase: 'running', queued: 0, current_tool: 'edit' }, undefined, 1000, 26000)
+    ).toBeUndefined();
+    expect(checkAction({ state: 'resource', activity: 'minecraft' })).toBeUndefined();
+    expect(checkAction({ state: 'testing', activity: 'minecraft' })).toBe('minecraft');
+    expect(checkAction({ state: 'checking', activity: 'compile' })).toBe('compile');
+  });
+  it('expires an explicit thinking marker without retaining its content', () => {
+    const a = handleFrame(undefined, { ...frame('x', 'running'), type: 'thinking', data: 'sensitive' }, 1000);
+    expect(JSON.stringify(a)).not.toContain('sensitive');
+    expect(currentAction(a, undefined, undefined, 0, 1500)).toBe('thinking');
+    expect(currentAction(a, undefined, undefined, 0, 9500)).toBeUndefined();
   });
 });

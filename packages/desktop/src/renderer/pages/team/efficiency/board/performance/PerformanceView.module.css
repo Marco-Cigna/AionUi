@@ -1,0 +1,273 @@
+.scroll {
+  height: 100%;
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 14px;
+  color: var(--color-text-1);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  container-type: inline-size;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.scroll small,
+.note,
+.scroll header,
+.legend,
+.resource,
+.util {
+  color: var(--color-text-2);
+  font-size: 12px;
+}
+.split,
+.row,
+.legend,
+.legend span,
+.legend small,
+.util,
+.card h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.split,
+.row,
+.card h3 {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.metrics,
+.columns {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 10px;
+}
+.metrics {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.metric,
+.card {
+  border: 1px solid var(--color-border-2);
+  border-radius: 10px;
+  background: var(--color-bg-2);
+  padding: 12px 14px;
+  min-width: 0;
+}
+.metric {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  color: var(--color-text-2);
+}
+.metric strong {
+  margin-top: auto;
+  font-size: 22px;
+  line-height: 1.3;
+  color: var(--color-text-1);
+  font-weight: 600;
+}
+.note {
+  margin: 8px 0;
+}
+.scroll > section {
+  margin-top: 10px;
+}
+.card h3 {
+  font-weight: 600;
+  font-size: 14px;
+  margin: 0 0 10px;
+}
+.card h3 small {
+  padding: 1px 7px;
+  border-radius: 10px;
+  background: var(--color-fill-2);
+}
+.row,
+.resource,
+.util {
+  padding: 9px 0;
+  border-top: 1px solid var(--color-border-1);
+}
+.row:last-child,
+.resource:last-child,
+.util:last-child {
+  padding-bottom: 1px;
+}
+.resource strong {
+  color: var(--color-text-1);
+}
+.resource .split {
+  margin-top: 5px;
+}
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+.row .grow {
+  flex-basis: min(145px, 100%);
+}
+.scroll .accent {
+  color: var(--team-ink);
+}
+.scroll .task,
+.scroll .link {
+  color: var(--color-text-1);
+  max-width: 100%;
+  padding: 0 3px;
+  text-align: start;
+  font-weight: 500;
+}
+.scroll .task {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0;
+  font-size: 13px;
+}
+.legend {
+  gap: 6px 14px;
+  flex-wrap: wrap;
+}
+.legend i {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+}
+.legend small,
+.legend span {
+  gap: 5px;
+}
+.live {
+  display: flex;
+  align-items: center;
+  gap: 6px 16px;
+  flex-wrap: wrap;
+  margin-top: 18px;
+  padding: 6px 2px;
+  font-size: 12px;
+  color: var(--color-text-2);
+}
+.live strong {
+  color: var(--color-text-1);
+  font-size: 14px;
+}
+.live small {
+  margin-inline-start: auto;
+}
+.table + .coverage {
+  margin-top: 10px;
+  border-top: 1px solid var(--color-border-1);
+  padding-top: 10px;
+}
+.table td:first-child {
+  white-space: normal;
+  min-width: 130px;
+}
+.coverage {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  color: var(--color-text-2);
+  font-size: 12px;
+}
+.coverage strong,
+.ratio strong {
+  color: var(--color-text-1);
+  margin-inline-start: 4px;
+}
+.summary {
+  margin: 10px 0;
+  padding: 9px 12px;
+  background: var(--color-fill-1);
+  border-radius: 7px;
+}
+.summary .note {
+  margin: 4px 0 0;
+}
+.ratio {
+  display: grid;
+  text-align: end;
+  min-width: 112px;
+}
+.ratio strong {
+  font-size: 15px;
+}
+.util [data-team-tone='queue'] {
+  --team-tone: #d977b6;
+}
+.util [data-team-tone='offline'] {
+  --team-tone: #64748b;
+}
+.util {
+  margin-top: 7px;
+  gap: 14px;
+}
+.util .link {
+  width: clamp(76px, 18%, 175px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
+}
+.bar {
+  display: flex;
+  overflow: hidden;
+  height: 8px;
+  border-radius: 4px;
+  margin: 3px 0 5px;
+}
+.bar span {
+  background: var(--team-tone);
+}
+.table {
+  overflow-x: auto;
+}
+.table table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.table td,
+.table th {
+  font-weight: 400;
+  white-space: nowrap;
+  padding: 7px 6px;
+  text-align: end;
+  border-top: 1px solid var(--color-border-1);
+}
+.table th {
+  color: var(--color-text-2);
+  font-size: 12px;
+  background: var(--color-fill-1);
+}
+.table :is(td, th):first-child {
+  text-align: start;
+}
+@container (max-width:660px) {
+  .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .columns {
+    grid-template-columns: 1fr;
+  }
+  .util {
+    flex-wrap: wrap;
+  }
+  .ratio {
+    min-width: 0;
+  }
+  .util .grow {
+    order: 3;
+    flex-basis: 100%;
+  }
+  .util .link {
+    width: auto;
+    flex: 1;
+  }
+}
+@container (max-width:290px) {
+  .metrics {
+    grid-template-columns: 1fr;
+  }
+}

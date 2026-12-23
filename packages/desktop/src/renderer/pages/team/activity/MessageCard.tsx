@@ -47,7 +47,8 @@ const MessageCard: React.FC<Props> = ({ message, identity }) => {
       ? t('team.activity.userIdentity', { defaultValue: 'User / external' })
       : identity.nameOf(message.to_agent_id);
 
-  const body = message.summary && message.summary.length > 0 ? message.summary : message.content;
+  const body = expanded ? message.content || message.summary : message.summary || message.content;
+  const hasDetails = Boolean(message.summary && message.content && message.summary !== message.content);
   const attachments = message.files?.length ?? 0;
   const isClamped = useIsClamped(bodyRef, [body, expanded]);
   const time = formatActivityTime(message.created_at);
@@ -58,7 +59,7 @@ const MessageCard: React.FC<Props> = ({ message, identity }) => {
       data-testid='activity-message-card'
       data-message-id={message.id}
     >
-      <div className='flex items-center gap-6px text-12px text-[color:var(--color-text-2)]'>
+      <div className='flex flex-wrap items-center gap-6px text-12px text-[color:var(--color-text-2)]'>
         <Mail theme='outline' size='13' fill='currentColor' />
         <MemberChip name={fromName} color={identity.colorOf(message.from_agent_id)} />
         <span className='text-[color:var(--color-text-3)]'>→</span>
@@ -70,6 +71,7 @@ const MessageCard: React.FC<Props> = ({ message, identity }) => {
           <MemberChip name={toName} color={identity.colorOf(message.to_agent_id)} />
         )}
         <span className='ms-auto flex items-center gap-6px'>
+          <time title={time.full}>{time.label}</time>
           {isSystemMessageType(message.msg_type) && (
             <Tag size='small' color='gray'>
               {t(`team.activity.msgType.${message.msg_type}`, { defaultValue: message.msg_type })}
@@ -90,6 +92,7 @@ const MessageCard: React.FC<Props> = ({ message, identity }) => {
         style={expanded ? undefined : clampStyle(3)}
       >
         {body}
+        {expanded && attachments > 0 && <div className='text-12px text-t-secondary'>{message.files.join('\n')}</div>}
       </div>
 
       <div className='flex items-center gap-8px text-11px text-[color:var(--color-text-3)]'>
@@ -99,7 +102,7 @@ const MessageCard: React.FC<Props> = ({ message, identity }) => {
             {t('team.activity.attachments', { count: attachments, defaultValue: '{{count}} files' })}
           </span>
         )}
-        {(isClamped || expanded) && (
+        {(isClamped || expanded || hasDetails || attachments > 0) && (
           <Tooltip
             content={
               expanded
@@ -126,9 +129,6 @@ const MessageCard: React.FC<Props> = ({ message, identity }) => {
             </span>
           </Tooltip>
         )}
-        <span className='ms-auto shrink-0' title={time.full}>
-          {time.label}
-        </span>
       </div>
     </div>
   );

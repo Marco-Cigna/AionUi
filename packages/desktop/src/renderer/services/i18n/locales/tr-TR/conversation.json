@@ -20,6 +20,7 @@
     "skillsMarketDetails": "Ayrıntılar >>"
   },
   "history": {
+    "deleteWorkspaceWarning": "Bu sohbetler için oluşturulan geçici çalışma alanlarındaki dosyalar da silinebilir.",
     "recents": "Son",
     "today": "Bugün",
     "yesterday": "Dün",

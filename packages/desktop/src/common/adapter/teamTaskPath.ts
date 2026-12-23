@@ -10,9 +10,14 @@
  * it returns the newest `limit` tasks (default 500). Kept in its own module so
  * the URL logic is unit-testable without importing the full ipc bridge.
  */
-export function buildListTasksPath(p: { team_id: string; limit?: number; ids?: string[] }): string {
+export function buildListTasksPath(p: {
+  team_id: string;
+  limit?: number;
+  ids?: string[];
+  include_open?: boolean;
+}): string {
   if (p.ids && p.ids.length > 0) {
     return `/api/teams/${p.team_id}/tasks?ids=${encodeURIComponent(p.ids.join(','))}`;
   }
-  return `/api/teams/${p.team_id}/tasks?limit=${p.limit ?? 500}`;
+  return `/api/teams/${p.team_id}/tasks?limit=${p.limit ?? 500}${p.include_open ? '&include_open=true' : ''}`;
 }

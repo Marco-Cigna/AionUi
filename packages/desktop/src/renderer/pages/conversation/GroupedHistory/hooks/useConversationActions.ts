@@ -82,17 +82,65 @@ export const useConversationActions = ({
   const removeConversation = useCallback(
     async (conversation_id: string) => {
       const success = await ipcBridge.conversation.remove.invoke({ id: conversation_id });
-      if (!success) {
+      // The HTTP endpoint can acknowledge a successful deletion without data.
+      if (success === false) {
         return false;
       }
 
       emitter.emit('conversation.deleted', conversation_id);
       if (id === conversation_id) {
-        void navigate('/');
+        void navigate('/', { replace: true });
       }
       return true;
     },
     [id, navigate]
+  );
+
+  const handleDelete = useCallback(
+    (conversation?: TChatConversation) => {
+      const ids = conversation ? [conversation.id] : Array.from(selectedConversationIds);
+      if (!ids.length) return;
+      setDropdownVisibleId(null);
+      const prompt = conversation
+        ? t('settings.archived.deleteConfirmContent', { name: conversation.name || conversation.id })
+        : t('conversation.history.batchDeleteConfirm', { count: ids.length });
+      Modal.confirm({
+        title: t('settings.archived.deleteConfirmTitle'),
+        content: [prompt, t('conversation.history.deleteWorkspaceWarning')].join(' '),
+        okText: t('common.delete'),
+        cancelText: t('common.cancel'),
+        okButtonProps: { status: 'danger' },
+        alignCenter: true,
+        getPopupContainer: () => document.body,
+        onOk: async () => {
+          const failed = new Set<string>();
+          // Serialize deletes so shared temporary workspace checks see prior removals.
+          for (const target of ids) {
+            try {
+              // oxlint-disable-next-line no-await-in-loop
+              if (!(await removeConversation(target))) failed.add(target);
+            } catch {
+              failed.add(target);
+            }
+          }
+          const count = ids.length - failed.size;
+          if (count) {
+            emitter.emit('chat.history.refresh');
+            Message.success(
+              conversation
+                ? t('conversation.history.deleteSuccess')
+                : t('conversation.history.batchDeleteSuccess', { count })
+            );
+          }
+          if (failed.size) Message.error(t('conversation.history.deleteFailed'));
+          if (!conversation) {
+            setSelectedConversationIds(failed);
+            if (!failed.size) onBatchModeChange?.(false);
+          }
+        },
+      });
+    },
+    [onBatchModeChange, removeConversation, selectedConversationIds, setSelectedConversationIds, t]
   );
 
   const handleBatchArchive = useCallback(() => {
@@ -324,6 +372,7 @@ export const useConversationActions = ({
     dropdownVisibleId,
     handleConversationClick,
     handleBatchArchive,
+    handleDelete,
     handleArchive,
     handleEditStart,
     handleRenameConfirm,

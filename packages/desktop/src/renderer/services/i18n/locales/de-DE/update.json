@@ -92,5 +92,13 @@
       "promise4": "Das Open-Source-Repository wird weiter gepflegt, die Kernfunktionen bleiben synchron, der Open-Source-Gedanke bleibt bestehen.",
       "noRush": "Wenn Sie noch warten möchten, funktioniert die aktuelle Version weiterhin wie gewohnt — sie erhält lediglich keine Updates mehr. Sobald Sie sich jedoch erstmals in der neuen Version angemeldet haben, sind Ihre lokalen Daten dorthin umgezogen; nutzen Sie dann bitte die neue Version als täglichen Zugang."
     }
+  },
+  "startup": {
+    "starting": "AionUi wird gestartet…",
+    "database": "Lokale Datenbank wird geöffnet…",
+    "recovery": "Unterbrochene Agentenaufgaben werden geprüft…",
+    "opening": "Arbeitsbereich wird geöffnet…",
+    "launchFailed": "Update installiert. Kein AionUi-Fenster erkannt.",
+    "agents": "Agenten und Dienste werden geladen…"
   }
 }

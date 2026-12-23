@@ -12,6 +12,8 @@ import {
   foldIdFor,
   GRAPH_FOLD_FAN_IN,
   GRAPH_NODE_HEIGHT,
+  GRAPH_NODE_WIDTH,
+  graphColumns,
   type GraphTaskNode,
 } from '@/renderer/pages/team/efficiency/graph/taskGraphLayout';
 
@@ -59,7 +61,7 @@ describe('task graph: what is drawn', () => {
     expect(layout.hiddenFinished).toBe(1);
   });
 
-  it('lists unlinked tasks separately instead of drawing them, running work first', () => {
+  it('places standalone cards below the dependency paths, running work first', () => {
     const tasks = [
       task('lonely'),
       task('busy', { status: 'in_progress' }),
@@ -67,15 +69,32 @@ describe('task graph: what is drawn', () => {
       task('b', { blocked_by: ['a'] }),
     ];
     const layout = buildTaskGraph(tasks, { showFinished: false });
-    expect(layout.isolated.map((item) => item.id)).toEqual(['busy', 'lonely']);
-    expect(layout.nodes.some((item) => item.id === 'lonely')).toBe(false);
+    expect(layout.nodes.map((item) => item.id)).toEqual(['a', 'b', 'busy', 'lonely']);
+    expect(node(layout, 'busy')!.y).toBeGreaterThan(node(layout, 'a')!.y + GRAPH_NODE_HEIGHT);
+    expect(layout.edges.map((edge) => edge.id)).toEqual(['a->b']);
   });
 
   it('ignores deleted tasks and links to tasks that are not loaded', () => {
     const tasks = [task('gone', { status: 'deleted' }), task('a', { blocked_by: ['gone', 'never-loaded'] })];
     const layout = buildTaskGraph(tasks, { showFinished: true });
-    expect(layout.nodes).toEqual([]);
-    expect(layout.isolated.map((item) => item.id)).toEqual(['a']);
+    expect(layout.nodes.map((item) => item.id)).toEqual(['a']);
+    expect(layout.edges).toEqual([]);
+  });
+
+  it('fits independent cards to the panel and wraps without clipping the final row', () => {
+    const tasks = [task('a'), task('b'), task('c')];
+    const layout = buildTaskGraph(tasks, { showFinished: false, columns: graphColumns(550) });
+    const [first, second, third] = layout.nodes;
+    expect(second.x).toBeGreaterThan(first.x + GRAPH_NODE_WIDTH);
+    expect(third.y).toBeGreaterThan(first.y + GRAPH_NODE_HEIGHT);
+    expect(layout.height).toBeGreaterThan(third.y + GRAPH_NODE_HEIGHT);
+  });
+
+  it('keeps a narrow graph with only standalone tasks in one column', () => {
+    const layout = buildTaskGraph([task('a'), task('b')], { showFinished: false, columns: graphColumns(170) });
+    expect(layout.nodes[0].x).toBe(layout.nodes[1].x);
+    expect(layout.nodes[0].y).toBeLessThan(layout.nodes[1].y);
+    expect(layout.width).toBeGreaterThan(GRAPH_NODE_WIDTH);
   });
 });
 

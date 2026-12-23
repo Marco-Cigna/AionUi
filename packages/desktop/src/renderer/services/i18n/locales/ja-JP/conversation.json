@@ -20,6 +20,7 @@
     "skillsMarketDetails": "詳細 >>"
   },
   "history": {
+    "deleteWorkspaceWarning": "選択したチャット用に作成された一時ワークスペース内のファイルも削除される場合があります。",
     "recents": "最近",
     "today": "今日",
     "yesterday": "昨日",

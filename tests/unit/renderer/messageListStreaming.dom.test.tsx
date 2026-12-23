@@ -234,6 +234,48 @@ describe('MessageList streaming scroll behavior', () => {
     expect(scrollTargets).toEqual([680, 760, 840]);
   });
 
+  it('keeps following delayed scroll events and tool output after jumping to the latest message', () => {
+    render(
+      <Wrapper messages={[createTextMessage('lead')]}>
+        <MessageList />
+      </Wrapper>
+    );
+    const panel = screen.getByTestId('message-list-scroller') as HTMLDivElement;
+    setScrollableMetrics(panel, { scrollHeight: 15000, scrollTop: 14600 });
+    flushResizeObserver();
+    panel.scrollTop = 350;
+    fireEvent.scroll(panel);
+    fireEvent.click(screen.getByTitle('messages.scrollToBottom'));
+    expect(panel.scrollTo).toHaveBeenLastCalledWith({ top: 14600, behavior: 'auto' });
+
+    // The browser can deliver a scroll event after the next tool card has grown.
+    vi.advanceTimersByTime(300);
+    setScrollableMetrics(panel, { scrollHeight: 15600, scrollTop: 14600 });
+    fireEvent.scroll(panel);
+    flushResizeObserver();
+    expect(panel.scrollTop).toBe(15200);
+    expect(screen.queryByTitle('messages.scrollToBottom')).toBeNull();
+  });
+
+  it('lets the reader scroll up immediately after returning to live output', () => {
+    render(
+      <Wrapper messages={[createTextMessage('lead')]}>
+        <MessageList />
+      </Wrapper>
+    );
+    const panel = screen.getByTestId('message-list-scroller') as HTMLDivElement;
+    setScrollableMetrics(panel);
+    flushResizeObserver();
+    panel.scrollTop = 170;
+    fireEvent.scroll(panel);
+    fireEvent.click(screen.getByTitle('messages.scrollToBottom'));
+    panel.scrollTop = 550;
+    fireEvent.scroll(panel);
+    flushResizeObserver();
+    expect(panel.scrollTop).toBe(550);
+    expect(screen.getByTitle('messages.scrollToBottom')).toBeTruthy();
+  });
+
   it('stops auto-following streamed updates after the user scrolls up', () => {
     const firstMessage = createTextMessage('hello');
     const { rerender } = render(

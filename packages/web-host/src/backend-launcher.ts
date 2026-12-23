@@ -168,6 +168,7 @@ export type BackendStartupErrorDetails = {
 };
 
 export type BackendStartOptions = {
+  onStartupStage?: (stage: 'database' | 'agents' | 'recovery') => void;
   allowPendingOnHealthTimeout?: boolean;
   onHealthTimeout?: (error: BackendStartupError) => Promise<void> | void;
   onPendingExit?: (error: BackendStartupError) => Promise<void> | void;
@@ -618,6 +619,21 @@ export class BackendLifecycleManager {
     let stdoutTail = '';
     let stderrTail = '';
     let startupSettled = false;
+    // Pass only fixed stage identifiers to the desktop. A pipe read may
+    // split a startup line, so keep a bounded prefix until its newline.
+    const observeStage = (data: Buffer, tail: string): string => {
+      if (!options?.onStartupStage || startupSettled) return '';
+      const lines = (tail + data.toString()).split('\n');
+      const rest = lines.pop() ?? '';
+      for (const line of lines) {
+        if (line.includes('Initializing database at ')) options.onStartupStage('database');
+        if (line.includes('startup: database initialized')) options.onStartupStage('agents');
+        if (line.includes('startup: recovering interrupted messages')) options.onStartupStage('recovery');
+      }
+      return rest.slice(-256);
+    };
+    let outStage = '';
+    let errStage = '';
     const startupStartedAt = Date.now();
     let serverListeningObserved = false;
     let serverListeningObservedAfterMs: number | undefined;
@@ -809,6 +825,7 @@ export class BackendLifecycleManager {
     });
 
     this.childProcess.stdout?.on('data', (data: Buffer) => {
+      outStage = observeStage(data, outStage);
       stdoutTail = appendOutputTail(stdoutTail, data);
       for (const line of data.toString().split('\n')) {
         const trimmed = line.trim();
@@ -838,6 +855,7 @@ export class BackendLifecycleManager {
     });
 
     this.childProcess.stderr?.on('data', (data: Buffer) => {
+      errStage = observeStage(data, errStage);
       stderrTail = appendOutputTail(stderrTail, data);
       for (const line of data.toString().split('\n')) {
         if (line.trim()) console.error(`[aioncore] ${line}`);

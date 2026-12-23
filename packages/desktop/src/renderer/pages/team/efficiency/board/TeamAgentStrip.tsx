@@ -19,6 +19,7 @@ import type {
 import TeamAddMemberPopover from '../../components/memberPicker/TeamAddMemberPopover';
 import { useTeamTabs } from '../../hooks/TeamTabsContext';
 import { getAgentTone, type TeamMemberDisplayStatus } from '../teamBoardState';
+import type { WorkerTools } from './performance/useToolActivity';
 import { formatTokenCount } from '../teamSlashCommands';
 import styles from './TeamAgentStrip.module.css';
 
@@ -39,6 +40,9 @@ type Props = {
   busyAction: string | null;
   memberOpsDisabled: boolean;
   onSelectTask: (task: ITeamTaskItem) => void;
+  workerTools?: WorkerTools;
+  expandedSlot?: string;
+  onToggleDetails?: (slot: string) => void;
   onInspectWorker: (worker: TeamAssistant) => void;
   onSleepWorker: (worker: TeamAssistant) => void;
 };
@@ -90,6 +94,9 @@ const AgentChip: React.FC<ChipProps> = ({
   busyAction,
   onSelectTask,
   onInspectWorker,
+  workerTools,
+  expandedSlot,
+  onToggleDetails,
   onSleepWorker,
 }) => {
   const { t } = useTranslation();
@@ -101,19 +108,22 @@ const AgentChip: React.FC<ChipProps> = ({
   const assignments = assignmentsByOwner.get(slot) ?? [];
   const tasks = current ? [current, ...assignments.filter((task) => task.id !== current.id)] : assignments;
   const stalled = stalledSlots.has(slot);
-  const tone = getAgentTone(status, stalled);
+  const action = workerTools?.get(slot)?.current;
+  const tone = getAgentTone(action === 'testing' || action === 'minecraft' ? 'testing' : status, stalled);
   const statusLabel = stalled
     ? t('team.efficiency.memberState.stalled', { defaultValue: 'Stalled' })
-    : t(`team.efficiency.memberState.${status}`, { defaultValue: status });
+    : action
+      ? t('team.tools.' + action)
+      : t(`team.efficiency.memberState.${status}`, { defaultValue: status });
   const since = status === 'idle' ? work?.idle_since_ms : status === 'active' ? work?.active_turn_started_at_ms : null;
-  const detail =
-    status === 'quota' && work?.quota_retry_at_ms
-      ? t('team.efficiency.nextRetry', { time: formatRetryTime(work.quota_retry_at_ms, now) })
-      : since
-        ? formatElapsed(t, now - since)
-        : status === 'queued' && tasks.length > 0 && !activeTaskId
-          ? t('team.efficiency.waitingStart')
-          : null;
+  const retry = status === 'quota' && work?.quota_retry_at_ms ? formatRetryTime(work.quota_retry_at_ms, now) : null;
+  const detail = retry
+    ? t('team.efficiency.nextRetry', { time: retry })
+    : since
+      ? formatElapsed(t, now - since)
+      : status === 'queued' && tasks.length > 0 && !activeTaskId
+        ? t('team.efficiency.waitingStart')
+        : null;
   const canSleep = !isLead && status === 'idle' && !activeTaskId && tasks.length === 0;
   const modelLabel = [assistant.assistant_backend, assistant.model].filter(Boolean).join(' · ');
   const heldLocks = locks.filter((lock) => lock.holder_slot_id === slot);
@@ -128,13 +138,20 @@ const AgentChip: React.FC<ChipProps> = ({
   return (
     <div
       className={styles.chip}
-      data-tone={tone}
+      data-expanded={expandedSlot === slot}
+      onClick={
+        onToggleDetails
+          ? (event) => {
+              if (!(event.target as HTMLElement).closest('button,[role="button"]')) onToggleDetails(slot);
+            }
+          : undefined
+      }
+      data-team-tone={tone}
       data-dormant={status === 'dormant' ? 'true' : 'false'}
       data-status={status}
       data-testid={`team-agent-chip-${slot}`}
     >
       <div className={styles.head}>
-        <span className={styles.dot} />
         {isLead ? (
           <Tooltip content={t('team.create.teamLeader')}>
             <span className={styles.crown} aria-label={t('team.create.teamLeader')}>
@@ -145,22 +162,27 @@ const AgentChip: React.FC<ChipProps> = ({
         <Tooltip
           content={
             <div>
+              <strong>{assistant.assistant_name}</strong>
               {modelLabel ? <div>{modelLabel}</div> : null}
-              {isLead ? null : (
+              {isLead || onToggleDetails ? null : (
                 <div>{t('team.efficiency.viewWorkerSession', { defaultValue: 'Click to view the session' })}</div>
               )}
             </div>
           }
         >
-          {isLead ? (
+          {isLead && !onToggleDetails ? (
             <span className={styles.name}>{assistant.assistant_name}</span>
           ) : (
             <span
               role='button'
               tabIndex={0}
               className={`${styles.name} ${styles.nameButton}`}
-              onClick={() => onInspectWorker(assistant)}
-              onKeyDown={(event) => activateOnKey(event, () => onInspectWorker(assistant))}
+              aria-expanded={onToggleDetails ? expandedSlot === slot : undefined}
+              aria-controls={expandedSlot === slot ? 'team-agent-details' : undefined}
+              onClick={() => (onToggleDetails ? onToggleDetails(slot) : onInspectWorker(assistant))}
+              onKeyDown={(event) =>
+                activateOnKey(event, () => (onToggleDetails ? onToggleDetails(slot) : onInspectWorker(assistant)))
+              }
             >
               {assistant.assistant_name}
             </span>
@@ -194,33 +216,44 @@ const AgentChip: React.FC<ChipProps> = ({
           ) : null}
         </span>
       </div>
-      <div className={styles.status}>
+      <div className={styles.status} title={statusLabel}>
+        <span className={styles.dot} data-team-dot='' aria-hidden />
         <span className={styles.statusLabel}>{statusLabel}</span>
-        {detail ? ` · ${detail}` : null}
       </div>
-      {firstTask ? (
-        <div className={styles.taskLine}>
-          <span
-            role='button'
-            tabIndex={0}
-            className={styles.task}
-            title={firstTask.subject}
-            onClick={() => onSelectTask(firstTask)}
-            onKeyDown={(event) => activateOnKey(event, () => onSelectTask(firstTask))}
-          >
-            {firstTask.subject}
-          </span>
-          {otherTasks.length > 0 ? (
-            <Tooltip
-              content={otherTasks.map((task) => (
-                <div key={task.id}>{task.subject}</div>
-              ))}
+      <div className={styles.taskLine}>
+        {firstTask ? (
+          <>
+            <span
+              role='button'
+              tabIndex={0}
+              className={styles.task}
+              title={firstTask.subject}
+              onClick={() => onSelectTask(firstTask)}
+              onKeyDown={(event) => activateOnKey(event, () => onSelectTask(firstTask))}
             >
-              <span className={styles.more}>+{otherTasks.length}</span>
-            </Tooltip>
-          ) : null}
-        </div>
-      ) : null}
+              {firstTask.subject}
+            </span>
+            {otherTasks.length > 0 ? (
+              <Tooltip
+                content={otherTasks.map((task) => (
+                  <div key={task.id}>{task.subject}</div>
+                ))}
+              >
+                <span className={styles.more}>+{otherTasks.length}</span>
+              </Tooltip>
+            ) : null}
+          </>
+        ) : !retry && modelLabel ? (
+          <span className={styles.model} title={modelLabel}>
+            {modelLabel}
+          </span>
+        ) : null}
+        {detail ? (
+          <span className={styles.detail} title={detail} data-retry={Boolean(retry)}>
+            {firstTask && retry ? retry : detail}
+          </span>
+        ) : null}
+      </div>
       {contextPercent !== null && usage?.latest_context_size != null && usage.context_window ? (
         <Tooltip
           content={t('team.efficiency.contextUsage', {
@@ -277,14 +310,15 @@ const TeamAgentStrip: React.FC<Props> = ({ lead, workers, memberOpsDisabled, ...
           <TeamAddMemberPopover disabled={memberOpsDisabled}>
             <Button
               type='dashed'
-              shape='circle'
               size='small'
               disabled={memberOpsDisabled}
               data-testid='team-board-add-member'
               title={t('team.addMember.title', { defaultValue: 'Add member' })}
               aria-label={t('team.addMember.title', { defaultValue: 'Add member' })}
               icon={<Plus theme='outline' size='14' fill='currentColor' />}
-            />
+            >
+              {t('team.addMember.title', { defaultValue: 'Add member' })}
+            </Button>
           </TeamAddMemberPopover>
         </div>
       ) : null}

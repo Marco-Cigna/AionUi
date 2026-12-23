@@ -20,6 +20,7 @@
     "skillsMarketDetails": "View More >>"
   },
   "history": {
+    "deleteWorkspaceWarning": "Files in temporary workspaces created for these chats may also be deleted.",
     "recents": "Recents",
     "noHistory": "No chat history",
     "deleteTitle": "Delete",

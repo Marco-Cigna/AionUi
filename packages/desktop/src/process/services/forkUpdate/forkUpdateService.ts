@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { app, Notification } from 'electron';
 
+import i18n from '@process/services/i18n';
 import { ipcBridge } from '@/common';
 import type { ForkUpdateRestartResult, ForkUpdateSnapshot } from '@/common/update/forkUpdateTypes';
 import {
@@ -130,6 +131,12 @@ export function initForkUpdates(): void {
     const helperPath = path.join(dir, 'install-update.ps1');
     const helper = buildInstallScript({
       appPid: process.pid,
+      labels: {
+        installing: i18n.t('update.fork.installingTitle'),
+        failed: i18n.t('update.fork.failedTitle'),
+        opening: i18n.t('update.startup.starting'),
+        launchFailed: i18n.t('update.startup.launchFailed'),
+      },
       installDir,
       installer: staged.installer,
       relaunch,

@@ -20,6 +20,7 @@
     "skillsMarketDetails": "مشاهده بیشتر >>"
   },
   "history": {
+    "deleteWorkspaceWarning": "فایل‌های موجود در فضاهای کاری موقت ایجادشده برای این گفتگوها نیز ممکن است حذف شوند.",
     "recents": "اخیر",
     "noHistory": "تاریخچه چتی وجود ندارد",
     "deleteTitle": "حذف",

@@ -3,9 +3,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  min-height: 40px;
-  padding: 6px 10px;
+  gap: 8px;
+  padding: 8px 12px;
   border: 1px solid var(--color-border-2);
   border-radius: 10px;
   background: var(--color-bg-1);
@@ -35,14 +34,42 @@
   background: var(--color-border-2);
 }
 
-.spacer {
-  flex: 1;
-}
-
 .actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+
+.bar .control {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 32px;
+  padding-inline: 12px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+/* Arco replaces the IconPark wrapper with an inline SVG while loading. */
+.bar .control > svg + span {
+  margin-inline: 0;
+}
+
+.bar .control > svg,
+.bar .control :global(.i-icon) {
+  display: inline-flex;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  align-items: center;
+  justify-content: center;
 }
 
 .queueList {

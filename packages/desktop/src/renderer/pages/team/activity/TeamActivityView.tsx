@@ -3,187 +3,122 @@
  * Copyright 2025 AionUi (aionui.com)
  * SPDX-License-Identifier: Apache-2.0
  */
-
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Spin } from '@arco-design/web-react';
+import React, { useMemo, useState } from 'react';
+import { Button, Input, Select, Spin } from '@arco-design/web-react';
 import { useTranslation } from 'react-i18next';
-import type { ITeamTaskItem, TTeam } from '@/common/types/team/teamTypes';
+import type { TTeam } from '@/common/types/team/teamTypes';
 import { useTeamTabs } from '../hooks/TeamTabsContext';
-import { ActivityTaskIndexProvider } from './ActivityTaskIndexContext';
-import { useBlockerTaskResolver } from './useBlockerTaskResolver';
-import './activityHighlight.css';
-import {
-  ACTIVITY_FALLBACK_LANE,
-  buildActivityItems,
-  countItemsByLane,
-  isSystemMessage,
-  isTerminalTaskStatus,
-  mergeActivityTasks,
-  orderActivityLanes,
-  type ActivityItem,
-  type ActivityLane,
-} from './activityTypes';
+import { isBroadcastMessage, isSystemMessage } from './activityTypes';
 import { useTeamActivityFeed } from './useTeamActivityFeed';
-import ActivityControlBar from './ActivityControlBar';
-import ActivityBoardLayout from './ActivityBoardLayout';
-import type { ActivityIdentityResolver } from './MessageCard';
-import { useTeamActivityControls } from '../hooks/useTeamActivityControls';
+import MessageCard from './MessageCard';
+import styles from '../efficiency/TeamEfficiencyBoard.module.css';
 
-type Props = {
-  team: TTeam;
-  boardTasks: ITeamTaskItem[];
-};
-
-/**
- * Read-only "message & task" board view for a team. Composes the lazy activity
- * feed, the control bar, and the board layout (one column per member lane).
- */
-const TeamActivityView: React.FC<Props> = ({ team, boardTasks }) => {
+const TeamActivityView: React.FC<{ team: TTeam }> = ({ team }) => {
   const { t } = useTranslation();
   const { assistants, colorOf } = useTeamTabs();
-  const validLaneIds = useMemo(() => assistants.map((a) => a.slot_id), [assistants]);
-  const [controls, setControls] = useTeamActivityControls(team.id, validLaneIds);
-
-  // Content filter uses plural UI values; the feed/backend `kind` is singular.
-  const feedKind =
-    controls.contentFilter === 'messages' ? 'message' : controls.contentFilter === 'tasks' ? 'task' : 'all';
-  const {
-    messages,
-    tasks: pageTasks,
-    isLoading,
-    isLoadingMore,
-    hasMore,
-    loadMore,
-  } = useTeamActivityFeed(team.id, true, controls.sortDirection, feedKind);
-  const tasks = useMemo(
-    () => (feedKind === 'message' ? pageTasks : mergeActivityTasks(pageTasks, boardTasks)),
-    [feedKind, pageTasks, boardTasks]
-  );
-
-  const knownSlots = useMemo(() => new Set(assistants.map((a) => a.slot_id)), [assistants]);
-
-  const identity = useMemo<ActivityIdentityResolver>(() => {
-    const nameBySlot = new Map(assistants.map((a) => [a.slot_id, a.assistant_name] as const));
-    return {
-      nameOf: (slotId) => (slotId ? (nameBySlot.get(slotId) ?? slotId) : ''),
-      colorOf: (slotId) => colorOf(slotId),
-    };
+  const [mode, setMode] = useState('human');
+  const [member, setMember] = useState('');
+  const [search, setSearch] = useState('');
+  const [direction, setDirection] = useState<'desc' | 'asc'>('desc');
+  const feed = useTeamActivityFeed(team.id, true, direction, 'message');
+  const identity = useMemo(() => {
+    const names = new Map(assistants.map((m) => [m.slot_id, m.assistant_name]));
+    return { nameOf: (id?: string) => (id ? (names.get(id) ?? id) : ''), colorOf: (id?: string) => colorOf(id) };
   }, [assistants, colorOf]);
-
-  const allItems = useMemo(
-    () => buildActivityItems(messages, tasks, knownSlots, controls.sortDirection),
-    [messages, tasks, knownSlots, controls.sortDirection]
-  );
-
-  const filteredItems = useMemo(() => {
-    const selected = new Set(controls.selectedMembers);
-    return allItems.filter((item: ActivityItem) => {
-      if (controls.contentFilter === 'messages' && item.kind !== 'message') return false;
-      if (controls.contentFilter === 'tasks' && item.kind !== 'task') return false;
-      if (item.kind === 'message' && !controls.showSystemMessages && isSystemMessage(item.message)) return false;
-      if (item.kind === 'task' && !controls.showTerminalTasks && isTerminalTaskStatus(item.task.status)) return false;
-      // Fallback lane is now a selectable value, so it obeys the same rule.
-      if (selected.size > 0 && !selected.has(item.laneSlotId)) return false;
-      return true;
-    });
-  }, [allItems, controls]);
-
-  // Lanes are ordered Lead first, then busiest first. The order is fixed once the first page has
-  // loaded so columns do not jump around while the team works.
-  const laneCounts = useMemo(() => countItemsByLane(allItems), [allItems]);
-  const [lockedLaneOrder, setLockedLaneOrder] = useState<string[] | null>(null);
-
-  const lanes = useMemo<ActivityLane[]>(() => {
-    const selected = new Set(controls.selectedMembers);
-    const memberLanes: ActivityLane[] = assistants
-      .filter((a) => selected.size === 0 || selected.has(a.slot_id))
-      .map((a) => ({
-        slotId: a.slot_id,
-        name: a.assistant_name,
-        color: colorOf(a.slot_id),
-        isFallback: false,
-        backend: a.assistant_backend,
-        icon: a.icon,
-        conversationId: a.conversation_id,
-        isLeader: a.role === 'leader',
-      }));
-    const showFallback =
-      (selected.size === 0 || selected.has(ACTIVITY_FALLBACK_LANE)) &&
-      filteredItems.some((item) => item.laneSlotId === ACTIVITY_FALLBACK_LANE);
-    if (showFallback) {
-      memberLanes.push({
-        slotId: ACTIVITY_FALLBACK_LANE,
-        name: t('team.activity.fallbackLane', { defaultValue: 'Unassigned / external' }),
-        color: 'var(--color-text-3)',
-        isFallback: true,
-      });
-    }
-    return orderActivityLanes(memberLanes, laneCounts, lockedLaneOrder);
-  }, [assistants, colorOf, controls.selectedMembers, filteredItems, laneCounts, lockedLaneOrder, t]);
-
-  useEffect(() => {
-    if (lockedLaneOrder || isLoading || messages.length + pageTasks.length === 0) return;
-    setLockedLaneOrder(orderActivityLanes(lanes, laneCounts, null).map((lane) => lane.slotId));
-  }, [lockedLaneOrder, isLoading, messages.length, pageTasks.length, lanes, laneCounts]);
-
-  const memberOptions = useMemo(
-    () => assistants.map((a) => ({ slotId: a.slot_id, name: a.assistant_name })),
-    [assistants]
-  );
-
-  const resolve = useBlockerTaskResolver(team.id, tasks);
-  const highlightTask = useCallback((id: string) => {
-    const el = document.querySelector<HTMLElement>(`[data-task-id="${id}"]`);
-    if (!el) return false;
-    // Scroll only within the board's own scrollers (the column's vertical
-    // scroller and the board's horizontal scroller). scrollIntoView would
-    // scroll every scrollable ancestor, including the outer container holding
-    // the control bar — pushing the header off-screen with no way back.
-    const centerWithin = (container: HTMLElement | null, axis: 'x' | 'y') => {
-      if (!container) return;
-      const c = container.getBoundingClientRect();
-      const r = el.getBoundingClientRect();
-      if (axis === 'y') {
-        container.scrollBy({ top: r.top - c.top - (container.clientHeight - el.clientHeight) / 2, behavior: 'smooth' });
-      } else {
-        container.scrollBy({
-          left: r.left - c.left - (container.clientWidth - el.clientWidth) / 2,
-          behavior: 'smooth',
-        });
-      }
-    };
-    centerWithin(el.closest<HTMLElement>('[data-testid="activity-board"]'), 'x');
-    centerWithin(el.closest<HTMLElement>('.overflow-auto'), 'y');
-    el.classList.add('activity-card-highlight');
-    window.setTimeout(() => el.classList.remove('activity-card-highlight'), 1500);
-    return true;
-  }, []);
-  const taskIndex = useMemo(() => ({ resolve, highlightTask }), [resolve, highlightTask]);
-
+  const entries = useMemo(() => {
+    const query = search.trim().toLocaleLowerCase();
+    return feed.messages
+      .filter((m) => {
+        if (member && m.from_agent_id !== member && m.to_agent_id !== member) return false;
+        if (mode === 'human' && isSystemMessage(m)) return false;
+        if (mode === 'system' && !isSystemMessage(m)) return false;
+        if (mode === 'broadcast' && !isBroadcastMessage(m)) return false;
+        if (mode === 'unread' && m.read) return false;
+        return (
+          !query ||
+          [identity.nameOf(m.from_agent_id), identity.nameOf(m.to_agent_id), m.content, m.summary, ...(m.files ?? [])]
+            .join(' ')
+            .toLocaleLowerCase()
+            .includes(query)
+        );
+      })
+      .toSorted((a, b) => (direction === 'desc' ? -1 : 1) * (a.created_at - b.created_at || a.id.localeCompare(b.id)));
+  }, [feed.messages, identity, member, mode, search, direction]);
+  const modes = [
+    ['human', t('team.activity.control.filterMessages')],
+    ['broadcast', t('team.activity.broadcast')],
+    ['unread', t('team.activity.unread')],
+    ['system', t('team.activity.control.showSystem')],
+    ['all', t('team.activity.control.filterAll')],
+  ];
   return (
-    <ActivityTaskIndexProvider value={taskIndex}>
-      <div className='flex flex-col h-full w-full min-w-0' data-testid='team-activity-view'>
-        <ActivityControlBar value={controls} onChange={setControls} members={memberOptions} />
-
-        <div className='flex-1 min-h-0'>
-          {isLoading ? (
-            <div className='flex items-center justify-center h-full'>
-              <Spin />
-            </div>
-          ) : (
-            <ActivityBoardLayout
-              items={filteredItems}
-              lanes={lanes}
-              identity={identity}
-              hasMore={hasMore}
-              isLoadingMore={isLoadingMore}
-              onLoadMore={loadMore}
-            />
-          )}
-        </div>
+    <div className={styles.timeline} data-testid='team-activity-view'>
+      <div className={styles.filters}>
+        <Input.Search
+          allowClear
+          size='small'
+          value={search}
+          onChange={setSearch}
+          placeholder={t('team.performance.search')}
+          aria-label={t('team.performance.search')}
+        />
+        <Select size='small' aria-label={t('team.activity.control.filterMessages')} value={mode} onChange={setMode}>
+          {modes.map(([id, label]) => (
+            <Select.Option key={id} value={id}>
+              {label}
+            </Select.Option>
+          ))}
+        </Select>
+        <Select size='small' value={member} onChange={setMember} aria-label={t('team.activity.control.allMembers')}>
+          <Select.Option value=''>{t('team.activity.control.allMembers')}</Select.Option>
+          {assistants.map((m) => (
+            <Select.Option key={m.slot_id} value={m.slot_id}>
+              {m.assistant_name}
+            </Select.Option>
+          ))}
+        </Select>
+        <Button size='small' type='secondary' onClick={() => setDirection(direction === 'desc' ? 'asc' : 'desc')}>
+          {direction === 'desc' ? t('team.activity.control.sortNewest') : t('team.activity.control.sortOldest')}
+        </Button>
       </div>
-    </ActivityTaskIndexProvider>
+      <div className={styles.history} key={[mode, member, direction, search].join('/')}>
+        {feed.isLoading ? <Spin /> : null}
+        {!entries.length && !feed.isLoading && !feed.error && (
+          <div className={styles.center}>{t('team.activity.empty')}</div>
+        )}
+        {entries.map((m, index) => {
+          const date = new Date(m.created_at).toLocaleDateString(undefined, {
+            weekday: 'short',
+            day: 'numeric',
+            month: 'short',
+            year: 'numeric',
+          });
+          const newDay =
+            !index || new Date(m.created_at).toDateString() !== new Date(entries[index - 1].created_at).toDateString();
+          return (
+            <React.Fragment key={m.id}>
+              {newDay && <div className={styles.day}>{date}</div>}
+              <MessageCard identity={identity} message={m} />
+            </React.Fragment>
+          );
+        })}
+        {Boolean(feed.error) && (
+          <div role='alert' className={styles.center}>
+            {t('team.operations.error')}{' '}
+            <Button size='small' onClick={feed.retry}>
+              {t('common.retry')}
+            </Button>
+          </div>
+        )}
+        {feed.hasMore && !feed.error && (
+          <div className={styles.center}>
+            <Button type='secondary' size='small' loading={feed.isLoadingMore} onClick={feed.loadMore}>
+              {t('team.performance.more')}
+            </Button>
+          </div>
+        )}
+      </div>
+    </div>
   );
 };
-
 export default TeamActivityView;

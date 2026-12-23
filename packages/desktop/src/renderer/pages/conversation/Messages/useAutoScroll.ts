@@ -16,8 +16,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { TMessage } from '@/common/chat/chatLib';
 
-const PROGRAMMATIC_SCROLL_GUARD_MS = 150;
-const AT_BOTTOM_THRESHOLD_PX = 100;
 const FOLLOW_BOTTOM_THRESHOLD_PX = 4;
 
 interface UseAutoScrollOptions {
@@ -35,9 +33,8 @@ interface UseAutoScrollReturn {
   handleContentRef: (ref: HTMLDivElement | null) => void;
   handleScroll: (e: React.UIEvent<HTMLDivElement>) => void;
   handleWheel: (e: React.WheelEvent<HTMLDivElement>) => void;
-  handlePointerDown: () => void;
   showScrollButton: boolean;
-  scrollToBottom: (behavior?: ScrollBehavior) => void;
+  scrollToBottom: () => void;
   scrollElementIntoView: (element: HTMLElement | null, options?: ScrollElementIntoViewOptions) => void;
   hideScrollButton: () => void;
 }
@@ -51,64 +48,40 @@ export function useAutoScroll({ messages, itemCount }: UseAutoScrollOptions): Us
   const [contentEl, setContentEl] = useState<HTMLDivElement | null>(null);
   const [showScrollButton, setShowScrollButton] = useState(false);
 
-  const userScrolledRef = useRef(false);
+  const hasItems = itemCount > 0;
+  const followingRef = useRef(true);
   const lastScrollTopRef = useRef(0);
   const previousListLengthRef = useRef(messages.length);
   const previousLastMessageRef = useRef<TMessage | undefined>(messages[messages.length - 1]);
-  const lastProgrammaticScrollTimeRef = useRef(0);
-  const initialScrollDoneRef = useRef(false);
   const pendingAutoFollowFrameRef = useRef<number | null>(null);
-  const userInputActiveRef = useRef(false);
 
-  const markProgrammaticScroll = useCallback(() => {
-    lastProgrammaticScrollTimeRef.current = Date.now();
+  const cancelPendingFollow = useCallback(() => {
+    if (pendingAutoFollowFrameRef.current === null) return;
+    cancelAnimationFrame(pendingAutoFollowFrameRef.current);
+    pendingAutoFollowFrameRef.current = null;
   }, []);
 
-  const updateBottomState = useCallback((element: HTMLDivElement) => {
-    const bottomGap = getBottomGap(element);
-    const withinButtonThreshold = bottomGap <= AT_BOTTOM_THRESHOLD_PX;
-    const pinnedToBottom = bottomGap <= FOLLOW_BOTTOM_THRESHOLD_PX;
-    setShowScrollButton(!withinButtonThreshold);
-
-    if (pinnedToBottom) {
-      userScrolledRef.current = false;
-      userInputActiveRef.current = false;
-      lastProgrammaticScrollTimeRef.current = Date.now() - (PROGRAMMATIC_SCROLL_GUARD_MS - 50);
-    }
-
-    return pinnedToBottom;
-  }, []);
-
-  const scrollToBottom = useCallback(
-    (behavior: ScrollBehavior = 'smooth') => {
-      if (itemCount <= 0 || !scrollerEl) return;
-
-      markProgrammaticScroll();
-      scrollerEl.scrollTo({
-        top: scrollerEl.scrollHeight - scrollerEl.clientHeight,
-        behavior,
-      });
-      userScrolledRef.current = false;
-      setShowScrollButton(false);
-    },
-    [itemCount, markProgrammaticScroll, scrollerEl]
-  );
+  // Jump synchronously. A smooth scroll targets an old height and can still
+  // be in flight when the next streaming update changes the bottom.
+  const scrollToBottom = useCallback(() => {
+    if (!scrollerEl || !hasItems) return;
+    followingRef.current = true;
+    scrollerEl.scrollTo({
+      top: Math.max(0, scrollerEl.scrollHeight - scrollerEl.clientHeight),
+      behavior: 'auto',
+    });
+    lastScrollTopRef.current = scrollerEl.scrollTop;
+    setShowScrollButton(false);
+  }, [hasItems, scrollerEl]);
 
   const scheduleAutoFollow = useCallback(() => {
-    if (!scrollerEl || userScrolledRef.current) return;
-
-    if (pendingAutoFollowFrameRef.current !== null) {
-      cancelAnimationFrame(pendingAutoFollowFrameRef.current);
-    }
-
+    if (!scrollerEl || !followingRef.current || pendingAutoFollowFrameRef.current !== null) return;
+    // Coalesce rapid token and layout updates without postponing the next frame.
     pendingAutoFollowFrameRef.current = requestAnimationFrame(() => {
       pendingAutoFollowFrameRef.current = null;
-      if (!scrollerEl || userScrolledRef.current) return;
-
-      const gap = getBottomGap(scrollerEl);
-      if (gap > 2) {
-        scrollToBottom('auto');
-      }
+      if (!followingRef.current) return;
+      if (getBottomGap(scrollerEl) > 2) scrollToBottom();
+      else lastScrollTopRef.current = scrollerEl.scrollTop;
     });
   }, [scrollerEl, scrollToBottom]);
 
@@ -120,84 +93,61 @@ export function useAutoScroll({ messages, itemCount }: UseAutoScrollOptions): Us
     setContentEl(ref);
   }, []);
 
+  const hideScrollButton = useCallback(() => {
+    // A history jump must take precedence over an already queued follow frame.
+    followingRef.current = false;
+    cancelPendingFollow();
+    setShowScrollButton(false);
+  }, [cancelPendingFollow]);
+
   const scrollElementIntoView = useCallback(
     (element: HTMLElement | null, options?: ScrollElementIntoViewOptions) => {
       if (!element) return;
-
-      userScrolledRef.current = false;
-      setShowScrollButton(false);
-      markProgrammaticScroll();
+      hideScrollButton();
       element.scrollIntoView({
         behavior: options?.behavior ?? 'smooth',
         block: options?.block ?? 'start',
         inline: 'nearest',
       });
+      if (scrollerEl) setShowScrollButton(getBottomGap(scrollerEl) > FOLLOW_BOTTOM_THRESHOLD_PX);
     },
-    [markProgrammaticScroll]
+    [hideScrollButton, scrollerEl]
   );
 
-  const handleScroll = useCallback(
-    (e: React.UIEvent<HTMLDivElement>) => {
-      const target = e.currentTarget;
-      const currentScrollTop = target.scrollTop;
-      const timeSinceGuard = Date.now() - lastProgrammaticScrollTimeRef.current;
-      const delta = currentScrollTop - lastScrollTopRef.current;
-      const bottomGap = getBottomGap(target);
-      const pinnedToBottom = bottomGap <= FOLLOW_BOTTOM_THRESHOLD_PX;
+  const handleScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
+    const panel = e.currentTarget;
+    const atBottom = getBottomGap(panel) <= FOLLOW_BOTTOM_THRESHOLD_PX;
+    // A delayed event for our own downward move may arrive after the content
+    // grows again. Only actual upward movement should interrupt live output.
+    if (atBottom) followingRef.current = true;
+    else if (panel.scrollTop < lastScrollTopRef.current) followingRef.current = false;
+    lastScrollTopRef.current = panel.scrollTop;
+    setShowScrollButton(!followingRef.current);
+  }, []);
 
-      if (
-        !pinnedToBottom &&
-        Math.abs(delta) > 2 &&
-        (userInputActiveRef.current || timeSinceGuard >= PROGRAMMATIC_SCROLL_GUARD_MS)
-      ) {
-        userScrolledRef.current = true;
-      }
-
-      if (pinnedToBottom) {
-        userInputActiveRef.current = false;
-      } else if (Math.abs(delta) > 2) {
-        userInputActiveRef.current = false;
-      }
-
-      lastScrollTopRef.current = currentScrollTop;
-      updateBottomState(target);
+  const handleWheel = useCallback(
+    (e: React.WheelEvent<HTMLDivElement>) => {
+      // Let the browser apply an upward wheel gesture before the next follow.
+      if (e.deltaY < 0) cancelPendingFollow();
     },
-    [updateBottomState]
+    [cancelPendingFollow]
   );
-
-  const handleWheel = useCallback((e: React.WheelEvent<HTMLDivElement>) => {
-    if (Math.abs(e.deltaY) > 0 || Math.abs(e.deltaX) > 0) {
-      userInputActiveRef.current = true;
-    }
-  }, []);
-
-  const handlePointerDown = useCallback(() => {
-    userInputActiveRef.current = true;
-  }, []);
 
   useEffect(() => {
     if (!scrollerEl || !contentEl) return;
-
     const observer = new ResizeObserver(() => {
-      scheduleAutoFollow();
-      updateBottomState(scrollerEl);
+      if (followingRef.current) scheduleAutoFollow();
+      else if (scrollerEl.clientHeight > 0) setShowScrollButton(getBottomGap(scrollerEl) > FOLLOW_BOTTOM_THRESHOLD_PX);
     });
-
     observer.observe(scrollerEl);
     observer.observe(contentEl);
-
     return () => observer.disconnect();
-  }, [contentEl, scheduleAutoFollow, scrollerEl, updateBottomState]);
+  }, [contentEl, scheduleAutoFollow, scrollerEl]);
 
   useEffect(() => {
-    if (!scrollerEl || initialScrollDoneRef.current || itemCount === 0) return;
-
-    initialScrollDoneRef.current = true;
-    requestAnimationFrame(() => {
-      scrollToBottom('auto');
-      lastScrollTopRef.current = scrollerEl.scrollTop;
-    });
-  }, [itemCount, scrollerEl, scrollToBottom]);
+    if (hasItems) scheduleAutoFollow();
+    return cancelPendingFollow;
+  }, [cancelPendingFollow, hasItems, scheduleAutoFollow]);
 
   useEffect(() => {
     const currentListLength = messages.length;
@@ -210,45 +160,22 @@ export function useAutoScroll({ messages, itemCount }: UseAutoScrollOptions): Us
     previousListLengthRef.current = currentListLength;
     previousLastMessageRef.current = lastMessage;
 
-    if (!isNewMessage) {
-      if (isLastMessageUpdated) {
-        scheduleAutoFollow();
-      }
-      return;
+    if (
+      isNewMessage &&
+      isLastMessageUpdated &&
+      lastMessage?.position === 'right' &&
+      lastMessage.id !== previousLastMessage?.id
+    ) {
+      followingRef.current = true;
     }
-
-    if (lastMessage?.position !== 'right') {
-      scheduleAutoFollow();
-      return;
-    }
-
-    userScrolledRef.current = false;
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        scrollToBottom('auto');
-      });
-    });
-  }, [messages, scheduleAutoFollow, scrollToBottom]);
-
-  useEffect(() => {
-    return () => {
-      if (pendingAutoFollowFrameRef.current !== null) {
-        cancelAnimationFrame(pendingAutoFollowFrameRef.current);
-      }
-    };
-  }, []);
-
-  const hideScrollButton = useCallback(() => {
-    userScrolledRef.current = false;
-    setShowScrollButton(false);
-  }, []);
+    if (isNewMessage || isLastMessageUpdated) scheduleAutoFollow();
+  }, [messages, scheduleAutoFollow]);
 
   return {
     handleScrollerRef,
     handleContentRef,
     handleScroll,
     handleWheel,
-    handlePointerDown,
     showScrollButton,
     scrollToBottom,
     scrollElementIntoView,

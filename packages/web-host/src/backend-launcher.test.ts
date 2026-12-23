@@ -400,6 +400,28 @@ describe('BackendLifecycleManager.start (success path)', () => {
     fetchSpy.mockRestore();
   });
 
+  it('reports only startup stages, even across split pipe reads', async () => {
+    const child = makeFakeChild();
+    vi.mocked(spawn).mockReturnValue(child as unknown as ChildProcess);
+    const mgr = new BackendLifecycleManager(APP_META_PACKAGED, () => '/abs/path/aioncore');
+    const onStartupStage = vi.fn();
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('ok', { status: 200 }));
+    try {
+      const start = mgr.start('/db/path', '/log/dir', undefined, { onStartupStage });
+      await Promise.resolve();
+      emitListening(child, 55555);
+      child.stdout?.emit('data', Buffer.from('Initializing data'));
+      child.stdout?.emit('data', Buffer.from('base at private-path\n'));
+      child.stdout?.emit('data', Buffer.from('startup: database initialized elapsed_ms=100\n'));
+      child.stderr?.emit('data', Buffer.from('startup: recovering interrupted messages\n'));
+      await start;
+      child.stdout?.emit('data', Buffer.from('Initializing database at later-path\n'));
+      expect(onStartupStage.mock.calls).toEqual([['database'], ['agents'], ['recovery']]);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
   it('spawns with correct args, waits for /health, reports running', async () => {
     const child = makeFakeChild();
     vi.mocked(spawn).mockReturnValue(child as unknown as ChildProcess);

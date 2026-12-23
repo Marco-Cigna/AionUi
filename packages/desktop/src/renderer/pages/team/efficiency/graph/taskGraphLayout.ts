@@ -53,8 +53,6 @@ export type GraphEdge = {
 export type TaskGraphLayout = {
   nodes: GraphNode[];
   edges: GraphEdge[];
-  /** Shown tasks with no prerequisite or dependent among the other shown tasks. */
-  isolated: ITeamTaskItem[];
   /** Finished tasks left out because only open work is shown. */
   hiddenFinished: number;
   width: number;
@@ -63,9 +61,14 @@ export type TaskGraphLayout = {
 
 export type TaskGraphOptions = {
   showFinished: boolean;
+  /** Number of standalone cards that fit across the viewport. */
+  columns?: number;
   /** Fold ids the user expanded. */
   expandedFolds?: ReadonlySet<string>;
 };
+
+export const graphColumns = (width: number): number =>
+  Math.max(1, Math.floor((width - 2 * GRAPH_PADDING + GRAPH_COLUMN_GAP) / (GRAPH_NODE_WIDTH + GRAPH_COLUMN_GAP)));
 
 export const foldIdFor = (taskId: string): string => `fold:${taskId}`;
 
@@ -84,7 +87,7 @@ const pushTo = (map: Map<string, string[]>, key: string, value: string) => {
  * the right. Pure and deterministic so it can be unit tested without a DOM.
  *
  * - Open work and its direct prerequisites are shown unless `showFinished` is set.
- * - Tasks with no links to other shown tasks are returned in `isolated` instead of being drawn.
+ * - Tasks without visible links wrap below the dependency paths without affecting their positions.
  * - When a task has more than GRAPH_FOLD_FAN_IN prerequisites, its finished prerequisites that
  *   nothing else depends on are folded into a single node (unless the user expanded that fold).
  * - Layers come from the longest prerequisite chain; sources are pulled next to their
@@ -219,7 +222,7 @@ export function buildTaskGraph(tasks: readonly ITeamTaskItem[], options: TaskGra
   }
 
   // Coordinates.
-  const maxRows = Math.max(1, ...layers.map((ids) => ids.length));
+  const maxRows = Math.max(0, ...layers.map((ids) => ids.length));
   const rowHeight = GRAPH_NODE_HEIGHT + GRAPH_ROW_GAP;
   const columnWidth = GRAPH_NODE_WIDTH + GRAPH_COLUMN_GAP;
   const point = new Map<string, { x: number; y: number }>();
@@ -237,6 +240,22 @@ export function buildTaskGraph(tasks: readonly ITeamTaskItem[], options: TaskGra
     const fold = folds.find((item) => item.id === id)!;
     return { kind: 'fold', id, targetId: fold.targetId, taskIds: fold.taskIds, layer: layer.get(id)!, x, y };
   });
+
+  // Keep standalone cards out of the layering pass so the arrows stay in place.
+  const columns = Math.max(1, options.columns ?? 1);
+  isolated.forEach((task, index) => {
+    const column = index % columns;
+    nodes.push({
+      kind: 'task',
+      id: task.id,
+      task,
+      layer: column,
+      x: GRAPH_PADDING + column * columnWidth,
+      y: GRAPH_PADDING + (maxRows + Math.floor(index / columns)) * rowHeight,
+    });
+  });
+  const totalColumns = Math.max(layerCount, Math.min(columns, isolated.length));
+  const totalRows = maxRows + Math.ceil(isolated.length / columns);
 
   // Spread ports: outgoing along the right side ordered by target row, incoming along the left.
   const portY = (id: string, links: string[], link: string) => {
@@ -263,10 +282,9 @@ export function buildTaskGraph(tasks: readonly ITeamTaskItem[], options: TaskGra
   return {
     nodes,
     edges,
-    isolated,
     hiddenFinished,
-    width: layerCount > 0 ? GRAPH_PADDING * 2 + layerCount * columnWidth - GRAPH_COLUMN_GAP : 0,
-    height: layerCount > 0 ? GRAPH_PADDING * 2 + maxRows * rowHeight - GRAPH_ROW_GAP : 0,
+    width: totalColumns > 0 ? GRAPH_PADDING * 2 + totalColumns * columnWidth - GRAPH_COLUMN_GAP : 0,
+    height: totalRows > 0 ? GRAPH_PADDING * 2 + totalRows * rowHeight - GRAPH_ROW_GAP : 0,
   };
 }
 

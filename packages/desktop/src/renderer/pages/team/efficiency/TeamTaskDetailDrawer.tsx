@@ -11,13 +11,14 @@ import { useTranslation } from 'react-i18next';
 import useSWR from 'swr';
 import { ipcBridge } from '@/common';
 import type { ITeamTaskItem, TeamAssistant, TTeamTaskResult } from '@/common/types/team/teamTypes';
-import type { getTaskDisplay } from './teamBoardState';
+import type { TaskExecutionState, TaskSummary } from './teamBoardState';
 
 type Props = {
   team_id: string;
   task: ITeamTaskItem | null;
   taskId: string | null;
-  executionState?: ReturnType<typeof getTaskDisplay>['state'];
+  summary?: TaskSummary;
+  executionState?: TaskExecutionState;
   assistants: TeamAssistant[];
   onClose: () => void;
   onAskLead: (prefill: string) => void;
@@ -27,6 +28,7 @@ const TeamTaskDetailDrawer: React.FC<Props> = ({
   team_id,
   task,
   taskId,
+  summary,
   executionState,
   assistants,
   onClose,
@@ -113,9 +115,9 @@ const TeamTaskDetailDrawer: React.FC<Props> = ({
         <div className='flex flex-col gap-16px text-13px'>
           <div className='flex flex-col gap-4px'>
             <div className='flex items-center gap-6px flex-wrap'>
-              <Tag size='small' color='arcoblue'>
-                {executionState ? t(`team.efficiency.taskState.${executionState}`) : task.status}
-              </Tag>
+              <span data-team-tone={summary?.tone ?? 'neutral'} data-team-label=''>
+                {summary?.label ?? task.status}
+              </span>
               {task.kind ? <Tag size='small'>{task.kind}</Tag> : null}
               {task.task_class ? (
                 <Tag size='small' color='purple'>
