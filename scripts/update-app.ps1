@@ -238,6 +238,9 @@ function Sync-LocalAionCore([string]$CoreDir) {
 
 function Invoke-Build {
   # Build the Windows x64 installer from the working tree; return its path.
+  if ((Invoke-Logged 'node' @('scripts/ensure-cswap.mjs')) -ne 0) {
+    throw 'claude-swap (cswap) is required but could not be installed; your installed AionUi is unchanged.'
+  }
   $coreDir = Resolve-AionCoreDir
   if ($coreDir) {
     Sync-LocalAionCore $coreDir | Out-Null

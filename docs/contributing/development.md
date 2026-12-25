@@ -7,6 +7,7 @@
 - **Rust stable + Cargo** — Required to build the local AionCore backend ([install](https://rustup.rs))
 - **Python** 3.11+ (for native module compilation)
 - **prek** — PR code checker (`npm install -g @j178/prek`)
+- **uv** ([install](https://docs.astral.sh/uv/getting-started/installation/)) and **claude-swap** (`cswap`) — Required for Claude account usage and switching. `bun install` installs claude-swap with uv; run `cswap add` once to save the account Claude Code is signed in to
 
 On Windows, install the Rust MSVC toolchain. If Rust compilation fails because native build tools are missing, install **Microsoft C++ Build Tools** from the Visual Studio installer, then reopen your terminal.
 

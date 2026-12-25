@@ -10,6 +10,7 @@
 - [bun](https://bun.sh)
 - [Rust stable + Cargo](https://rustup.rs)，用于构建本地 AionCore 后端
 - [prek](https://github.com/j178/prek)（`npm install -g @j178/prek`）
+- [uv](https://docs.astral.sh/uv/)，`bun install` 会用它安装 [claude-swap](https://github.com/realiti4/claude-swap)（`cswap`）
 
 ## 规则一：原子化 PR
 

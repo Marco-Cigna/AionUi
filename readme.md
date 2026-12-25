@@ -629,6 +629,7 @@ A: All data is stored locally in a SQLite database. Nothing is uploaded to any s
 - **Linux**: Ubuntu 18.04+ / Debian 10+ / Fedora 32+
 - **Memory**: 4GB+ recommended
 - **Storage**: 500MB+ available space
+- **Claude accounts**: [claude-swap](https://github.com/realiti4/claude-swap) — run `uv tool install claude-swap`, then `cswap add`
 
 ### Install
 

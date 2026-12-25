@@ -10,6 +10,7 @@ See [docs/contributing/development.md](docs/contributing/development.md) for env
 - [bun](https://bun.sh)
 - [Rust stable + Cargo](https://rustup.rs) for the local AionCore backend
 - [prek](https://github.com/j178/prek) (`npm install -g @j178/prek`)
+- [uv](https://docs.astral.sh/uv/), which `bun install` uses to install [claude-swap](https://github.com/realiti4/claude-swap) (`cswap`)
 
 ## Rule 1: Atomic PRs
 

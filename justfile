@@ -46,24 +46,24 @@ preflight:
     Write-Host "  AionUI Build Preflight Check"
     Write-Host "=========================================="
     Write-Host ""
-    Write-Host "[1/6] Node.js..."
+    Write-Host "[1/7] Node.js..."
     try {
         $nodeVer = (node --version 2>&1).Trim()
         $major = [int]($nodeVer -replace '^v','').Split('.')[0]
         if ($major -ge 22) { Write-Host "  OK  Node.js $nodeVer" }
         else { Write-Host "  WARN  Node.js $nodeVer (recommend >= 22)" }
     } catch { Write-Host "  FAIL  Node.js not found"; $failed = $true }
-    Write-Host "[2/6] bun..."
+    Write-Host "[2/7] bun..."
     try {
         $bunVer = (bun --version 2>&1).Trim()
         Write-Host "  OK  bun $bunVer"
     } catch { Write-Host "  FAIL  bun not found"; $failed = $true }
-    Write-Host "[3/6] Python (for native modules)..."
+    Write-Host "[3/7] Python (for native modules)..."
     try {
         $pyVer = (python --version 2>&1).Trim()
         Write-Host "  OK  $pyVer"
     } catch { Write-Host "  WARN  Python not found (needed for native module compilation)" }
-    Write-Host "[4/6] Dependencies (node_modules)..."
+    Write-Host "[4/7] Dependencies (node_modules)..."
     if ((Test-Path "node_modules") -and ((Test-Path "bun.lock") -or (Test-Path "package-lock.json"))) {
         Write-Host "  OK  node_modules exists"
     } else {
@@ -72,15 +72,19 @@ preflight:
         if (Test-Path "node_modules") { Write-Host "  OK  node_modules installed" }
         else { Write-Host "  FAIL  Failed to install dependencies"; $failed = $true }
     }
-    Write-Host "[5/6] Native modules (better-sqlite3)..."
+    Write-Host "[5/7] Native modules (better-sqlite3)..."
     $nativeOk = (Test-Path "node_modules/better-sqlite3/build/Release/better_sqlite3.node") -or (Test-Path "node_modules/better-sqlite3/prebuilds")
     if ($nativeOk) { Write-Host "  OK  better-sqlite3 native module found" }
     else { Write-Host "  WARN  better-sqlite3 native binary missing - run: just rebuild-native" }
-    Write-Host "[6/6] Electron version..."
+    Write-Host "[6/7] Electron version..."
     try {
         $electronVer = (node -p "require('./package.json').devDependencies.electron.replace(/[\^~]/g, '')" 2>&1).Trim()
         Write-Host "  OK  Electron $electronVer"
     } catch { Write-Host "  FAIL  Cannot read Electron version"; $failed = $true }
+    Write-Host "[7/7] claude-swap (Claude accounts)..."
+    $cswap = node scripts/ensure-cswap.mjs --check 2>&1
+    if ($LASTEXITCODE -eq 0) { Write-Host "  OK  $cswap" }
+    else { Write-Host "  FAIL  $cswap"; $failed = $true }
     Write-Host ""
     Write-Host "=========================================="
     if ($failed) { Write-Host "  PREFLIGHT FAILED"; exit 1 }
@@ -113,8 +117,12 @@ install:
 install-update:
     bun install
 
-# Full setup: install deps + rebuild native modules
-setup: install rebuild-native
+# Install claude-swap (cswap), required for Claude account usage and switching
+cswap:
+    node scripts/ensure-cswap.mjs
+
+# Full setup: install deps + claude-swap + rebuild native modules
+setup: install cswap rebuild-native
 
 # Rebuild native modules for Electron (critical step!)
 # On Windows, ensure MSVC build tools are installed via:

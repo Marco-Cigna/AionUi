@@ -3,7 +3,8 @@
  * Handles native module installation for different environments
  */
 
-const { execSync } = require('child_process');
+const { execSync, spawnSync } = require('child_process');
+const path = require('path');
 
 // Note: web-tree-sitter is now a direct dependency in package.json
 // No need for symlinks or copying - npm will install it directly to node_modules
@@ -22,6 +23,9 @@ function runPostInstall() {
       console.log('CI environment detected, skipping rebuild to use prebuilt binaries');
       console.log('Native modules will be handled by electron-forge during packaging');
     } else {
+      // This fork requires claude-swap; the script reports its own failures
+      spawnSync(process.execPath, [path.join(__dirname, 'ensure-cswap.mjs')], { stdio: 'inherit' });
+
       // In local environment, use electron-builder to install dependencies
       console.log('Local environment, installing app deps');
       execSync('bunx electron-builder install-app-deps', {
