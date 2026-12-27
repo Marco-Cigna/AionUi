@@ -31,6 +31,10 @@ import {
   useConversationCommandQueue,
   type ConversationCommandQueueItem,
 } from '@/renderer/pages/conversation/platforms/useConversationCommandQueue';
+import {
+  captureSendAcceptance,
+  deferStopUntilAccepted,
+} from '@/renderer/pages/conversation/runtime/conversationRuntimeViewStore';
 import { useConversationRuntimeView } from '@/renderer/pages/conversation/runtime/useConversationRuntimeView';
 import { getConversationRuntimeWorkspaceErrorMessage } from '@/renderer/pages/conversation/utils/conversationCreateError';
 import { getChatSurfaceWidthClass } from '@/renderer/pages/conversation/utils/chatSurfaceWidth';
@@ -273,6 +277,7 @@ const AionrsSendBox: React.FC<{
         }
 
         markSendStarted();
+        const accept = captureSendAcceptance(conversation_id, markSendAccepted);
         setWaitingResponse(true);
         const res = await ipcBridge.conversation.sendMessage.invoke({
           input,
@@ -283,7 +288,7 @@ const AionrsSendBox: React.FC<{
           sessions,
         });
         setActiveMsgId(res.msg_id);
-        markSendAccepted(res.turn_id, res.runtime, res.msg_id);
+        await accept(res);
         emitter.emit('chat.history.refresh');
         if (files.length > 0) {
           emitter.emit('aionrs.workspace.refresh');
@@ -689,15 +694,7 @@ const AionrsSendBox: React.FC<{
   );
 
   // Stop conversation handler
-  const handleStop = async (): Promise<void> => {
-    // Best-effort cancel: swallow rejections so they don't bubble up as
-    // unhandled rejections. UI state is still reset via finally.
-    const turnId = runtimeView.activeTurnId;
-    if (!turnId) {
-      resetState();
-      resetActiveExecution('stop');
-      return;
-    }
+  const stopTurn = async (turnId: string): Promise<void> => {
     runtimeView.markStopRequested(turnId);
     try {
       const result = await ipcBridge.conversation.stop.invoke({ conversation_id, turn_id: turnId });
@@ -709,6 +706,13 @@ const AionrsSendBox: React.FC<{
       resetState();
       resetActiveExecution('stop');
     }
+  };
+  const handleStop = async (): Promise<void> => {
+    const turnId = runtimeView.activeTurnId;
+    if (turnId) return stopTurn(turnId);
+    if (deferStopUntilAccepted(conversation_id, stopTurn)) return;
+    resetState();
+    resetActiveExecution('stop');
   };
   const effectiveHandleStop = teamRuntime?.onStop ?? handleStop;
   const handleSendNowQueued = useCallback(

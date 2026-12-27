@@ -437,6 +437,11 @@ export const conversation = {
     (p) => `/api/conversations/${p.conversation_id}/artifacts/${p.artifact_id}`,
     (p) => ({ status: p.status })
   ),
+  deliveryGap: wsEmitter<{ conversation_id: string; turn_id: string; skipped: number }>('conversation.deliveryGap'),
+  // Live, replaceable plain text. Never pass this topic to message history.
+  preview: wsEmitter<{ conversation_id: string; turn_id: string; sequence: number; text: string }>(
+    'conversation.preview'
+  ),
   responseStream: wsEmitter<IResponseMessage>('message.stream'),
   userCreated: wsEmitter<{
     conversation_id: string;
@@ -1833,6 +1838,7 @@ interface ISendMessageParams {
 // use this as the canonical msg_id when rendering an optimistic bubble so the
 // local state aligns with DB rows and WebSocket stream events.
 export interface ISendMessageResult {
+  delivered_midturn?: boolean;
   msg_id: string;
   turn_id: string;
   runtime: TConversationRuntimeSummary;
@@ -2289,6 +2295,8 @@ export type IRealtimeReconnectedEvent = {
 };
 
 export const realtime = {
+  disconnected: wsEmitter('realtime.disconnected'),
+  deliveryGap: wsEmitter<Record<string, never>>('realtime.deliveryGap'),
   reconnected: wsEmitter<IRealtimeReconnectedEvent>('realtime.reconnected'),
 };
 

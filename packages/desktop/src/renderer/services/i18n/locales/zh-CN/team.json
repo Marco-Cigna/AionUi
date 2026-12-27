@@ -356,7 +356,7 @@
       "taskCounts": "Tasks: {{done}} done · {{running}} running · {{assigned}} assigned · {{pending}} pending ({{total}} shown)",
       "workerCounts": "Workers: {{active}} running / {{total}} total",
       "unknown": "{{count}} unknown",
-      "tokens": "Team tokens including cache reads: {{tokens}} ({{turns}} turns)"
+      "tokens": "团队已报告的令牌数 · {{tokens}} ({{turns}} 轮)"
     },
     "col": {
       "waiting": "Waiting"
@@ -364,7 +364,8 @@
     "kpi": {
       "workersRunning": "workers running",
       "teamAverage": "team average per completed task shown",
-      "tokensWithCache": "Team tokens incl. cache reads"
+      "unmeasuredTurns": "用量未知的轮次 · {{count}}",
+      "reportedTokens": "团队已报告的令牌数"
     },
     "drawer": {
       "retryPrompt": "Check task {{id}} and propose a retry or reassignment. Preserve any pending approval.",

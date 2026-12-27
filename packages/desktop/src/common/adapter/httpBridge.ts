@@ -449,7 +449,10 @@ function ensureWs(): void {
 
   current.addEventListener('close', (e) => {
     console.debug('[ensureWs] CLOSED code=' + e.code + ' reason=' + e.reason);
-    if (ws === current) ws = null;
+    if (ws === current) {
+      ws = null;
+      dispatchWsEvent('realtime.disconnected', undefined);
+    }
     if (e.code === WS_CLOSE_POLICY_VIOLATION) {
       // Auth policy violation (expired/missing session). Blindly reconnecting with
       // the same dead cookie is the #4124 loop — refresh once and only reconnect if

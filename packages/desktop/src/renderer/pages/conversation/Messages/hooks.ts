@@ -5,6 +5,7 @@
  */
 
 import { ipcBridge } from '@/common';
+import { subscribeConversationRecovery } from '@/renderer/pages/conversation/runtime/subscribeConversationRecovery';
 import type { AgentStreamErrorInfo, IMessageText, IMessageTips, TMessage } from '@/common/chat/chatLib';
 import {
   composeMessage,
@@ -28,6 +29,17 @@ const [useMessageList, MessageListProvider, useUpdateMessageList] = createContex
 const [useMessageListLoading, MessageListLoadingProvider, useUpdateMessageListLoading] = createContext(false);
 
 const [useChatKey, ChatKeyProvider] = createContext('');
+
+// A flush queued before the recovery HTTP response can run after it. Track
+// only recovered terminal rows by object identity, never by a reusable ID.
+const recoveredTerminalText = new WeakSet<TMessage>();
+
+// Each mounted list has its own state setter, even when two panes show one chat.
+// Route only discontinuities to its cache. Normal deltas need no subscriptions.
+type HoldDelta = (message: IMessageText) => void;
+const gapHandlers = new WeakMap<ReturnType<typeof useUpdateMessageList>, HoldDelta>();
+const MAX_HELD_DELTAS = 128;
+const MAX_HELD_UNITS = 64 * 1024;
 
 export type MessagePaginationState = {
   oldestCursor?: string;
@@ -140,9 +152,36 @@ const sanitizeMessageForList = (message: TMessage): TMessage =>
 export function composeMessageWithIndex(
   message: TMessage | undefined,
   list: TMessage[],
-  index: MessageIndex
+  index: MessageIndex,
+  hold?: HoldDelta
 ): TMessage[] {
   if (!message) return list || [];
+
+  if (message.type === 'text' && message.position === 'left' && message.msg_id && !message.content.replace) {
+    const offset = message.content.offset_utf16;
+    if (offset !== undefined) {
+      const idx = index.msgIdIndex.get(message.msg_id);
+      const current = idx === undefined ? undefined : list[idx];
+      const existing = current?.type === 'text' && current.position === 'left' ? current : undefined;
+      if (existing && recoveredTerminalText.has(existing)) return list;
+      const text = existing?.content.content ?? '';
+      const chunk = message.content.content;
+      const overlap = text.length - offset;
+      if (overlap < 0 || (overlap > 0 && !text.startsWith(chunk.slice(0, overlap), offset))) {
+        // Appending after a hole creates a longer but invalid row, which
+        // could then beat a valid checkpoint during recovery.
+        hold?.(message);
+        return list;
+      }
+      if (overlap >= chunk.length) return list;
+      if (overlap > 0) {
+        message = {
+          ...message,
+          content: { ...message.content, content: chunk.slice(overlap), offset_utf16: text.length },
+        };
+      }
+    }
+  }
 
   if (logDroppedToolCallWithoutCallId(message)) {
     return list || [];
@@ -297,6 +336,7 @@ export function composeMessageWithIndex(
     if (existingIdx !== undefined && existingIdx < list.length) {
       const existingMsg = list[existingIdx];
       if (existingMsg.type === 'text') {
+        if (recoveredTerminalText.has(existingMsg) && !message.content.replace) return list;
         // User messages (right position) are complete — skip if already exists to prevent duplicates
         if (message.position === 'right') {
           return list;
@@ -466,7 +506,7 @@ export const useMergeLiveMessage = () => {
         } else {
           // 使用索引优化的消息合并
           // Use index-optimized message compose
-          newList = composeMessageWithIndex(item.message, newList, index);
+          newList = composeMessageWithIndex(item.message, newList, index, gapHandlers.get(update));
         }
 
         while (beforeUpdateMessageListStack.length) {
@@ -930,6 +970,62 @@ export const useLoadAnchorMessageWindow = (conversationId?: string) => {
   );
 };
 
+// Recover through the previously loaded boundary. Loading only the latest
+// page misses replies when a reconnect follows a long run of tool messages.
+async function recoverMessages(id: string, boundary: string | undefined, current: () => boolean) {
+  const pages: TMessage[][] = [];
+  let latest: Awaited<ReturnType<typeof loadConversationMessagePage>> | undefined;
+  let before: string | undefined;
+  const seen = new Set<string>();
+  while (current()) {
+    const page = await loadConversationMessagePage(id, {
+      limit: DEFAULT_MESSAGE_PAGE_LIMIT,
+      before,
+      contentMode: 'compact',
+    });
+    if (!current()) return;
+    latest ??= page;
+    const items = page.items.map(normalizeDbMessage);
+    for (const item of items) {
+      if (item.type === 'text' && item.position === 'left' && (item.status === 'finish' || item.status === 'error')) {
+        recoveredTerminalText.add(item);
+      }
+    }
+    pages.push(items);
+    if (
+      !page.has_more_before ||
+      !page.oldest_cursor ||
+      !items.length ||
+      boundary === undefined ||
+      items.some((item) => getMessageMergeKey(item) === boundary) ||
+      seen.has(page.oldest_cursor)
+    )
+      break;
+    before = page.oldest_cursor;
+    seen.add(before);
+  }
+  if (latest) return { messages: pages.reverse().flat(), latest };
+}
+
+function reconcileRecoveredMessages(id: string, persisted: TMessage[], live: TMessage[]): TMessage[] {
+  if (!persisted.length) return live;
+  const keys = new Set(persisted.map(getMessageMergeKey));
+  const existing = live.filter((m) => m.conversation_id === id);
+  const first = existing.findIndex((m) => keys.has(getMessageMergeKey(m)));
+  const prefix = first < 0 ? [] : existing.slice(0, first);
+  const tail = existing.slice(prefix.length);
+  const liveByKey = new Map(tail.map((m) => [getMessageMergeKey(m), m]));
+  const recovered = persisted.map((m) => {
+    const current = liveByKey.get(getMessageMergeKey(m));
+    // A durable final value can legitimately be shorter than duplicated
+    // live deltas. Preserve in-flight work that raced an older snapshot.
+    if (!current || m.status === 'finish' || m.status === 'error') return m;
+    if (current.status === 'finish' || current.status === 'error') return current;
+    return preferPersistedOrLiveMessage(m, current);
+  });
+  return foldSupersededTips([...prefix, ...recovered, ...tail.filter((m) => !keys.has(getMessageMergeKey(m)))]);
+}
+
 export const useMessageLstCache = (key: string) => {
   const update = useUpdateMessageList();
   const list = useMessageList();
@@ -943,13 +1039,19 @@ export const useMessageLstCache = (key: string) => {
   useEffect(() => {
     listRef.current = list;
   }, [list]);
+  const recoveryEpoch = useRef(0);
+  const boundary = useRef<string | undefined>(undefined);
   const loadMessages = useCallback(async (): Promise<TMessage[]> => {
+    const epoch = recoveryEpoch.current;
     const result = await loadLatestConversationMessages(key, {
       limit: DEFAULT_MESSAGE_PAGE_LIMIT,
       contentMode: 'compact',
     });
+    if (epoch !== recoveryEpoch.current) return [];
     const messages = result?.items?.map(normalizeDbMessage);
     if (messages && Array.isArray(messages)) {
+      // Empty history is a known start, distinct from an unhydrated view.
+      boundary.current = messages.length ? getMessageMergeKey(messages[0]) : '';
       update((currentList) => mergeLoadedPageWithCurrent(key, messages, currentList));
       setPagination({
         oldestCursor: result.oldest_cursor ?? undefined,
@@ -1042,17 +1144,82 @@ export const useMessageLstCache = (key: string) => {
       return;
     }
 
-    // Reconciliation backstop at every turn boundary. The live statusChanged
-    // flip above is best-effort — a live window can miss the event (codex
-    // ack-timeout, a WS gap, or a row left orphaned by a server restart) and
-    // then never self-heal because the conversation stays mounted and never
-    // reloads. The DB row is the authoritative source of truth, so once a
-    // turn for this conversation finishes we re-pull the latest page if (and
-    // only if) a right-position text message is still showing 'pending' —
-    // loadMessages's merge (preferPersistedOrLiveMessage) lets DB truth win
-    // without disturbing anything else in the list.
-    return ipcBridge.conversation.turnCompleted.on((payload) => {
-      if (payload.session_id !== key) {
+    let needsFinal = false;
+    let held: IMessageText[] = [];
+    let heldUnits = 0;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const recover = (final: boolean, retries = 2) => {
+      clearTimeout(retry);
+      const epoch = ++recoveryEpoch.current;
+      const current = () => recoveryEpoch.current === epoch;
+      needsFinal = !final;
+      void recoverMessages(key, boundary.current, current)
+        .then((snapshot) => {
+          if (!current() || !snapshot) return;
+          const { messages, latest } = snapshot;
+          // Reconnect can supersede the initial history request. Install its
+          // cursors here, without resetting previously loaded older pages.
+          if (boundary.current === undefined) {
+            boundary.current = messages.length ? getMessageMergeKey(messages[0]) : '';
+            setPagination({
+              oldestCursor: latest.oldest_cursor ?? undefined,
+              newestCursor: latest.newest_cursor ?? undefined,
+              hasMoreBefore: latest.has_more_before,
+              hasMoreAfter: latest.has_more_after,
+              isLoadingBefore: false,
+              isLoadingAnchor: false,
+            });
+          }
+          if (final && messages.length)
+            boundary.current = getMessageMergeKey(messages[Math.max(0, messages.length - DEFAULT_MESSAGE_PAGE_LIMIT)]);
+          const tail = held;
+          held = [];
+          heldUnits = 0;
+          update((currentList) => {
+            let merged = reconcileRecoveredMessages(key, messages, currentList);
+            // Replay only when the checkpoint covers the missing prefix.
+            // A final snapshot always wins over a queued append.
+            if (!final && tail.length) {
+              const index = buildMessageIndex(merged);
+              for (const delta of tail) merged = composeMessageWithIndex(delta, merged, index);
+            }
+            return merged;
+          });
+        })
+        .catch(() => {
+          if (!current()) return;
+          if (retries > 0) retry = setTimeout(() => recover(final, retries - 1), 500);
+          else {
+            needsFinal = true;
+            console.warn('[useMessageLstCache] Failed to reconcile after a delivery gap');
+          }
+        });
+    };
+    let gapScheduled = false;
+    const hold: HoldDelta = (delta) => {
+      if (delta.conversation_id !== key) return;
+      const units = delta.content.content.length;
+      if (held.length < MAX_HELD_DELTAS && heldUnits + units <= MAX_HELD_UNITS) {
+        held.push(delta);
+        heldUnits += units;
+      }
+      // Coalesce a burst into one fetch and a final authoritative read.
+      // Full buffers and stale checkpoints also converge on that final read.
+      if (needsFinal || gapScheduled) return;
+      gapScheduled = true;
+      // Keep network work out of the state updater. One microtask per burst
+      // avoids retaining a promise and payload for every missed delta.
+      void Promise.resolve().then(() => {
+        gapScheduled = false;
+        if (gapHandlers.get(update) === hold && !needsFinal) recover(false);
+      });
+    };
+    gapHandlers.set(update, hold);
+    const offGap = subscribeConversationRecovery(key, () => recover(false));
+    const offCompleted = ipcBridge.conversation.turnCompleted.on((payload) => {
+      if (payload.session_id !== key) return;
+      if (needsFinal) {
+        recover(true);
         return;
       }
 
@@ -1066,7 +1233,15 @@ export const useMessageLstCache = (key: string) => {
         });
       }
     });
-  }, [key, loadMessages]);
+    return () => {
+      recoveryEpoch.current++;
+      gapHandlers.delete(update);
+      boundary.current = undefined;
+      clearTimeout(retry);
+      offCompleted?.();
+      offGap();
+    };
+  }, [key, loadMessages, setPagination, update]);
 };
 
 export const beforeUpdateMessageList = (fn: (list: TMessage[]) => TMessage[]) => {

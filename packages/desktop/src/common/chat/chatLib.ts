@@ -127,6 +127,8 @@ export type IMessageText = IMessage<
   'text',
   {
     content: string;
+    /** UTF-16 start position within this streamed reply segment. */
+    offset_utf16?: number;
     /** Backend explicitly replaced the accumulated text for this msg_id. */
     replace?: boolean;
     cronMeta?: CronMessageMeta;
@@ -458,6 +460,7 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 type RawTextMessageContent = {
+  offset_utf16?: unknown;
   content?: unknown;
   replace?: unknown;
   cronMeta?: unknown;
@@ -516,6 +519,9 @@ const normalizeTextMessageContentObject = (
 
   return {
     content,
+    ...(typeof data.offset_utf16 === 'number' && Number.isSafeInteger(data.offset_utf16) && data.offset_utf16 >= 0
+      ? { offset_utf16: data.offset_utf16 }
+      : {}),
     ...(replace ? { replace: true } : {}),
     ...(cronMeta ? { cronMeta } : {}),
     ...(teammateMessage ? { teammateMessage: true } : {}),

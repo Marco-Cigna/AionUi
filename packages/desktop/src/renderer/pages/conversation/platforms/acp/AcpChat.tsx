@@ -6,7 +6,7 @@
 
 import type { IConversationMcpStatus } from '@/common/config/storage';
 import type { ChatFileRef } from '@/common/types/chatFile';
-import { ConversationProvider } from '@/renderer/hooks/context/ConversationContext';
+import { ConversationProvider, type ConversationContextValue } from '@/renderer/hooks/context/ConversationContext';
 import ConversationPlanBar from '@renderer/pages/conversation/PlanBar/ConversationPlanBar';
 import { usePlanRecovery } from '@renderer/pages/conversation/PlanBar/usePlanRecovery';
 import { CHAT_SURFACE_CONTAINER_CLASS } from '@/renderer/pages/conversation/utils/chatSurfaceWidth';
@@ -26,6 +26,7 @@ import HOC from '@renderer/utils/ui/HOC';
 import React from 'react';
 import AcpE2EStreamInjector from './AcpE2EStreamInjector';
 import AcpSendBox from './AcpSendBox';
+import AntigravityPreview from './AntigravityPreview';
 import { useAcpMessage } from './useAcpMessage';
 
 const AcpChat: React.FC<{
@@ -72,28 +73,47 @@ const AcpChat: React.FC<{
     prepareRuntime: teamPermission?.warmupSession,
   });
 
+  // Each visible Markdown row consumes this context. Stream-only changes must
+  // not invalidate the unchanged conversation metadata across the whole list.
+  const conversationValue = React.useMemo<ConversationContextValue>(
+    () => ({
+      conversation_id,
+      workspace,
+      type: 'acp',
+      cron_job_id,
+      hideSendBox,
+      loadedSkills,
+      loadedMcpServers,
+      loadedMcpStatuses,
+      assistantId,
+      forkCapability,
+      promptCapability,
+    }),
+    [
+      conversation_id,
+      workspace,
+      cron_job_id,
+      hideSendBox,
+      loadedSkills,
+      loadedMcpServers,
+      loadedMcpStatuses,
+      assistantId,
+      forkCapability,
+      promptCapability,
+    ]
+  );
+
   return (
-    <ConversationProvider
-      value={{
-        conversation_id: conversation_id,
-        workspace,
-        type: 'acp',
-        cron_job_id,
-        hideSendBox,
-        loadedSkills,
-        loadedMcpServers,
-        loadedMcpStatuses,
-        assistantId,
-        forkCapability,
-        promptCapability,
-      }}
-    >
+    <ConversationProvider value={conversationValue}>
       <ConversationArtifactProvider conversation_id={conversation_id}>
         <div className={`${CHAT_SURFACE_CONTAINER_CLASS} flex-1 flex flex-col px-20px min-h-0`}>
           <FlexFullContainer>
             <MessageList className='flex-1' emptySlot={emptySlot} />
           </FlexFullContainer>
           <AcpE2EStreamInjector conversationId={conversation_id} />
+          {backend === 'antigravity' && (
+            <AntigravityPreview key={conversation_id} conversationId={conversation_id} running={messageState.running} />
+          )}
           <ConversationPlanBar conversation_id={conversation_id} />
           {!hideSendBox && (
             <AcpSendBox

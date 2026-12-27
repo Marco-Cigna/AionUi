@@ -1,4 +1,4 @@
-import { act, cleanup, render, renderHook, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import type { NavigateFunction } from 'react-router-dom';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -20,7 +20,7 @@ vi.mock('react-router-dom', () => ({
 }));
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en-US' } }),
 }));
 
 vi.mock('@/renderer/pages/conversation/GroupedHistory/hooks/useVisibleConversationIds', () => ({
@@ -45,11 +45,25 @@ vi.mock('@/common', () => ({
 }));
 
 vi.mock('@/renderer/components/base/AionModal', () => ({
-  default: () => null,
+  default: ({ visible, children }: React.PropsWithChildren<{ visible: boolean }>) => (visible ? children : null),
 }));
 
 vi.mock('@/renderer/components/base', () => ({
-  AionSearchInput: () => null,
+  AionSearchInput: ({ onChange }: { onChange: (value: string) => void }) => (
+    <input type='search' onChange={(event) => onChange(event.target.value)} />
+  ),
+}));
+
+vi.mock('@/renderer/hooks/agent/usePresetAssistantInfo', () => ({
+  usePresetAssistantInfo: () => ({ info: null }),
+}));
+
+vi.mock('@/renderer/utils/model/agentLogo', () => ({
+  useAgentLogos: () => ({}),
+}));
+
+vi.mock('@/renderer/pages/conversation/utils/conversationAssistantIdentity', () => ({
+  resolveConversationLeadingMark: () => ({ kind: 'default' }),
 }));
 
 import { useConversationShortcuts } from '@/renderer/hooks/ui/useConversationShortcuts';
@@ -462,6 +476,34 @@ describe('existing conversation search shortcuts', () => {
 
     expect(result.current.visible).toBe(false);
     expect(event.defaultPrevented).toBe(false);
+  });
+
+  it.each([0, 20, 23])('pages through %i results once from page one', async (count) => {
+    const items = Array.from({ length: count }, (_, i) => ({
+      message_id: String(i),
+      conversation: { name: `Result ${i}` },
+      preview_text: 'match',
+      message_created_at: 0,
+    }));
+    serviceMocks.searchMessages.mockImplementation(async ({ page, page_size }) => {
+      // Core treats both page zero and page one as the first page.
+      const start = (Math.max(1, page) - 1) * page_size;
+      return { items: items.slice(start, start + page_size), has_more: start + page_size < count };
+    });
+    render(<ConversationSearchPopover />);
+    fireEvent.click(screen.getByRole('button', { name: 'conversation.historySearch.tooltip' }));
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'match' } });
+    await waitFor(() =>
+      expect(serviceMocks.searchMessages).toHaveBeenCalledWith({ keyword: 'match', page: 1, page_size: 20 })
+    );
+    if (count) {
+      const title = await screen.findByText('Result 0');
+      const scroller = title.closest('.conversation-search-modal__results')!.parentElement!;
+      fireEvent.scroll(scroller);
+      await waitFor(() => expect(screen.getAllByText(/^Result /)).toHaveLength(count));
+      fireEvent.scroll(scroller);
+    }
+    expect(serviceMocks.searchMessages.mock.calls.map(([query]) => query.page)).toEqual(count > 20 ? [1, 2] : [1]);
   });
 
   it('opens global search with Cmd/Ctrl+Shift+F on desktop', () => {

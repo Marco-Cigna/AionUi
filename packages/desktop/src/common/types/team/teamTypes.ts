@@ -366,6 +366,8 @@ export type TUpdateTeamEfficiencySettings = {
 
 export type TTeamUsageAggregate = {
   turns: number;
+  /** Normalized by provider before summing. Absent on older Core versions. */
+  known_tokens?: number;
   unknown_usage_turns: number;
   input_tokens: number;
   output_tokens: number;
@@ -405,6 +407,7 @@ export type TTeamTurnUsageRecord = {
   backend: string;
   model?: string;
   status: string;
+  attempt_tokens?: number;
   input_tokens?: number;
   output_tokens?: number;
   cache_read_tokens?: number;

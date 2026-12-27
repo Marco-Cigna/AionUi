@@ -32,6 +32,10 @@ import {
   type ConversationCommandQueueItem,
 } from '@/renderer/pages/conversation/platforms/useConversationCommandQueue';
 import { usePreviewContext } from '@/renderer/pages/conversation/Preview';
+import {
+  captureSendAcceptance,
+  deferStopUntilAccepted,
+} from '@/renderer/pages/conversation/runtime/conversationRuntimeViewStore';
 import { useConversationRuntimeView } from '@/renderer/pages/conversation/runtime/useConversationRuntimeView';
 import { getConversationRuntimeWorkspaceErrorMessage } from '@/renderer/pages/conversation/utils/conversationCreateError';
 import { getChatSurfaceWidthClass } from '@/renderer/pages/conversation/utils/chatSurfaceWidth';
@@ -298,6 +302,7 @@ const AcpSendBox: React.FC<{
         }
 
         markSendStarted();
+        const accept = captureSendAcceptance(conversation_id, markSendAccepted);
         setAiProcessing(true);
         const result = await ipcBridge.acpConversation.sendMessage.invoke({
           input,
@@ -307,7 +312,7 @@ const AcpSendBox: React.FC<{
           // simply never receives the session block.
           sessions,
         });
-        markSendAccepted(result.turn_id, result.runtime, result.msg_id);
+        await accept(result);
         emitter.emit('chat.history.refresh');
       } catch (error: unknown) {
         const errorMsg =
@@ -739,16 +744,7 @@ Please check your local CLI tool authentication status`,
   );
 
   // Stop conversation handler
-  const handleStop = async (): Promise<void> => {
-    // Cancelling is best-effort: swallow errors (e.g. backend WS not yet
-    // connected → 409) so they don't bubble up as unhandled rejections.
-    // UI state is still reset via finally.
-    const turnId = runtimeView.activeTurnId;
-    if (!turnId) {
-      resetState();
-      resetActiveExecution('stop');
-      return;
-    }
+  const stopTurn = async (turnId: string): Promise<void> => {
     runtimeView.markStopRequested(turnId);
     try {
       const result = await ipcBridge.conversation.stop.invoke({ conversation_id, turn_id: turnId });
@@ -760,6 +756,13 @@ Please check your local CLI tool authentication status`,
       resetState();
       resetActiveExecution('stop');
     }
+  };
+  const handleStop = async (): Promise<void> => {
+    const turnId = runtimeView.activeTurnId;
+    if (turnId) return stopTurn(turnId);
+    if (deferStopUntilAccepted(conversation_id, stopTurn)) return;
+    resetState();
+    resetActiveExecution('stop');
   };
   const effectiveHandleStop = teamRuntime?.onStop ?? handleStop;
   const handleSendNowQueued = useCallback(

@@ -10,7 +10,7 @@ import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ITeamTaskItem, TTeamEfficiencySettings, TTeamUsageSummary } from '@/common/types/team/teamTypes';
 import type { TaskSummary } from '../teamBoardState';
-import { formatTokenCount } from '../teamSlashCommands';
+import { formatTeamTokens, formatTokenCount } from '../teamSlashCommands';
 import styles from './TeamStatusBar.module.css';
 
 type WorkerCount = { active: number; total: number; unknown: number };
@@ -109,7 +109,7 @@ const UsagePanel: React.FC<{
       </div>
     );
   }
-  const totalTokens = usage.totals.input_tokens + usage.totals.output_tokens + usage.totals.cache_read_tokens;
+  const tokens = formatTeamTokens(usage.totals, t);
   const leadUsage = usage.by_member.find((member) => member.slot_id === leadSlotId);
   const wakes = Object.entries(leadUsage?.totals.wakes_by_source ?? {}).toSorted((a, b) => b[1] - a[1]);
   const totalWakes = wakes.reduce((sum, [, count]) => sum + count, 0);
@@ -120,14 +120,13 @@ const UsagePanel: React.FC<{
   return (
     <div className={styles.usage}>
       <div>
-        <div className={styles.usageValue}>{formatTokenCount(totalTokens)}</div>
-        <div className={styles.usageLabel}>
-          {t('team.efficiency.kpi.tokensWithCache', { defaultValue: 'Team tokens incl. cache reads' })}
-        </div>
+        <div className={styles.usageValue}>{tokens.value}</div>
+        <div className={styles.usageLabel}>{t('team.efficiency.kpi.reportedTokens')}</div>
+        {tokens.missing ? <div className={styles.usageLabel}>{tokens.missing}</div> : null}
       </div>
-      {doneCount > 0 ? (
+      {doneCount > 0 && tokens.averageBase !== undefined ? (
         <div>
-          <div className={styles.usageValue}>{formatTokenCount(Math.round(totalTokens / doneCount))}</div>
+          <div className={styles.usageValue}>{formatTokenCount(Math.round(tokens.averageBase / doneCount))}</div>
           <div className={styles.usageLabel}>
             {t('team.efficiency.kpi.teamAverage', { defaultValue: 'team average per completed task shown' })}
           </div>

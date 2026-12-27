@@ -5,6 +5,9 @@
  */
 
 import { localFileRef, projectFileRef } from '@/common/types/chatFile';
+import { Message } from '@arco-design/web-react';
+import { useTranslation } from 'react-i18next';
+import { downloadFileFromRef } from '@/renderer/utils/file/download';
 import { tryOpenExternalFile } from '@/renderer/utils/ui/externalOpen';
 import type { LocalFileLinkReference } from '@/renderer/components/Markdown/markdownUtils';
 import { getContentTypeByExtension } from '@/renderer/pages/conversation/Preview/fileUtils';
@@ -25,20 +28,36 @@ const getPreviewLanguage = (file_name: string): string => {
 
 export const useLocalFilePreview = (workspace?: string) => {
   const { openPreview } = usePreviewContext();
+  const { t } = useTranslation();
 
   return useCallback(
     async (file_path: string, reference?: LocalFileLinkReference) => {
       const fileName = getFileNameFromPath(file_path);
       const contentType = getContentTypeByExtension(fileName);
-      // Local-file links point at a backend-host absolute path (no pe identity) →
-      // a Local ChatFileRef, read over /api/fs/content.
-      //
-      // Upgraded before anything else uses it: the same file opened from the
-      // explorer carries a project ref, so without this the two entry points would
-      // produce two tabs for one file, and this one would get no change signals.
-      const source = reference?.projectEntryId
+      // Project documents already carry their root. For relative links from chat,
+      // upgrade the workspace itself, never the target (a symlink may point to a
+      // different attached folder). Core checks owner and realpath at read time.
+      let source = reference?.projectEntryId
         ? projectFileRef(reference.projectEntryId, file_path)
         : localFileRef(file_path);
+      if (reference?.workspaceLink) {
+        const { root, relativePath } = reference.workspaceLink;
+        const project = getCurrentProject();
+        const entry = await upgradeFileRef(localFileRef(root), project);
+        if (entry.kind !== 'project' || entry.relative_path !== '' || project !== getCurrentProject()) {
+          Message.error(t('messages.openLinkFailed'));
+          return;
+        }
+        source = projectFileRef(entry.pe_id, relativePath);
+      }
+      if (source.kind === 'project' && reference?.line == null && /\.zip$/i.test(fileName)) {
+        try {
+          await downloadFileFromRef(source, fileName);
+        } catch {
+          Message.error(t('messages.downloadFailed'));
+        }
+        return;
+      }
       if (reference?.line == null && (await tryOpenExternalFile(source))) return;
       const fileRef = await upgradeFileRef(source, getCurrentProject());
       const absolutePath = source.kind === 'project' ? undefined : file_path;
@@ -92,6 +111,6 @@ export const useLocalFilePreview = (workspace?: string) => {
         );
       }
     },
-    [openPreview, workspace]
+    [openPreview, workspace, t]
   );
 };

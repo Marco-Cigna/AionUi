@@ -2,6 +2,10 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { TConversationRuntimeSummary } from '@/common/config/storage';
 import {
   getConversationRuntimeViewSnapshot,
+  captureSendAcceptance,
+  deferStopUntilAccepted,
+  conversationDeleted,
+  localSendFailed,
   hydrateSucceeded,
   localSendAccepted,
   localSendStarted,
@@ -171,5 +175,60 @@ describe('conversationRuntimeViewStore turn id contract', () => {
     expect(view.activeTurnId).toBe('turn-2');
     expect(view.isProcessing).toBe(true);
     expect(view.localStopping).toBe(false);
+  });
+});
+
+describe('Stop during local submission', () => {
+  beforeEach(resetConversationRuntimeViewStoreForTest);
+
+  it.each([
+    'normal',
+    'early',
+    'repeated',
+    'afterAcceptance',
+    'failedThenNormal',
+    'alreadyCompleted',
+    'differentRuntime',
+    'midturn',
+    'deleted',
+    'otherConversation',
+    'superseded',
+  ])('targets only the submitted turn for %s', async (scenario) => {
+    const id = 'c';
+    const cancelled: string[] = [];
+    const stop = async (turn: string) => {
+      localStopRequested(id, turn);
+      cancelled.push(turn);
+    };
+    const begin = () => {
+      localSendStarted(id);
+      return captureSendAcceptance(id, (turn, runtime, msg) => localSendAccepted(id, turn, runtime, msg));
+    };
+    const ack = begin();
+    const result = {
+      turn_id: 'one',
+      msg_id: 'm',
+      runtime: runningRuntime(scenario === 'differentRuntime' ? 'two' : 'one'),
+      delivered_midturn: scenario === 'midturn',
+    };
+    if (!['normal', 'afterAcceptance'].includes(scenario)) expect(deferStopUntilAccepted(id, stop)).toBe(true);
+    if (scenario === 'repeated') expect(deferStopUntilAccepted(id, stop)).toBe(true);
+    if (scenario === 'deleted') conversationDeleted(id);
+    if (scenario === 'alreadyCompleted') turnCompleted(id, 'one', idleRuntime());
+    if (scenario === 'otherConversation') localSendStarted('another');
+    if (scenario === 'superseded') begin();
+    if (scenario === 'failedThenNormal') {
+      localSendFailed(id, { kind: 'ordinary', reason: 'failed' });
+      await begin()({ ...result, turn_id: 'two', runtime: runningRuntime('two') });
+    } else await ack(result);
+    if (scenario === 'afterAcceptance') {
+      expect(deferStopUntilAccepted(id, stop)).toBe(false);
+      await stop('one');
+    }
+    expect(cancelled).toEqual(
+      ['early', 'repeated', 'otherConversation', 'afterAcceptance'].includes(scenario) ? ['one'] : []
+    );
+    if (scenario === 'superseded') expect(getConversationRuntimeViewSnapshot(id).localSubmitting).toBe(true);
+    if (scenario === 'deleted') expect(getConversationRuntimeViewSnapshot(id).activeTurnId).toBeNull();
   });
 });

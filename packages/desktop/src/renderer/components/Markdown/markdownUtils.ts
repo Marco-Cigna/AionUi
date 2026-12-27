@@ -47,6 +47,8 @@ export type LocalFileLinkReference = {
   filePath: string;
   /** Present when filePath is relative to an Explorer project root. */
   projectEntryId?: string;
+  /** Relative chat links must be resolved against an owner-scoped root on click. */
+  workspaceLink?: { root: string; relativePath: string };
   rawReference: string;
   line?: number;
   column?: number;

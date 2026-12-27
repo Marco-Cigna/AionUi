@@ -329,15 +329,8 @@ const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
         <MarkdownLink
           {...(rest as React.AnchorHTMLAttributes<HTMLAnchorElement>)}
           baseDir={baseDir}
-          resolveProjectLink={
-            fileRef?.kind === 'project'
-              ? (path) => ({
-                  filePath: resolveProjectSibling(fileRef.relative_path, path.replace(/\\/g, '/')),
-                  projectEntryId: fileRef.pe_id,
-                  rawReference: path,
-                })
-              : undefined
-          }
+          workspace={workspace}
+          projectDocument={fileRef?.kind === 'project' ? fileRef : undefined}
           onLocalFileLink={handleLocalFileLink}
         />
       ),

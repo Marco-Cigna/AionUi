@@ -5,6 +5,7 @@
  */
 
 import { ipcBridge } from '@/common';
+import { subscribeConversationRecovery } from '@/renderer/pages/conversation/runtime/subscribeConversationRecovery';
 import type { IConfirmation, IMessageAsk, IMessagePermission, TMessage } from '@/common/chat/chatLib';
 import { useEffect } from 'react';
 import { useUpdateMessageList } from './hooks';
@@ -78,35 +79,61 @@ export function usePendingConfirmationsRecovery(conversation_id: string) {
 
   useEffect(() => {
     if (!conversation_id) return;
-    let cancelled = false;
+    let generation = 0;
+    // A removal received while HTTP is in flight must win over its snapshot.
+    let removed: Set<string> | undefined;
+    const recover = (replace: boolean) => {
+      const duringRequest = new Set<string>();
+      removed = duringRequest;
+      const request = ++generation;
+      const started = Date.now();
 
-    void ipcBridge.conversation.confirmation.list
-      .invoke({ conversation_id })
-      .then((confirmations) => {
-        if (cancelled) return;
-        updateMessageList((list) => {
-          let next = list;
-          for (const confirmation of confirmations ?? []) {
-            if (hasPermissionMessageForCallId(next, confirmation.call_id)) continue;
-            next = next.concat(buildPendingConfirmationMessage(conversation_id, confirmation));
-          }
-          return next;
+      void ipcBridge.conversation.confirmation.list
+        .invoke({ conversation_id })
+        .then((confirmations) => {
+          if (generation !== request) return;
+          removed = undefined;
+          const pending = (confirmations ?? []).filter(
+            (c) => !duringRequest.has(c.id) && !duringRequest.has(c.call_id)
+          );
+          updateMessageList((list) => {
+            let next = replace
+              ? list.filter((msg) => {
+                  if (msg.conversation_id !== conversation_id || (msg.type !== 'ask' && msg.type !== 'permission'))
+                    return true;
+                  if ((msg.created_at ?? 0) >= started) return true;
+                  const call = msg.type === 'ask' ? msg.content.request_id : msg.content.call_id;
+                  return pending.some((c) => c.call_id === call);
+                })
+              : list;
+            for (const confirmation of pending) {
+              if (hasPermissionMessageForCallId(next, confirmation.call_id)) continue;
+              next = next.concat(buildPendingConfirmationMessage(conversation_id, confirmation));
+            }
+            return next;
+          });
+        })
+        .catch((error) => {
+          if (generation !== request) return;
+          removed = undefined;
+          console.warn('[pending-confirmations] failed to recover pending confirmations', {
+            conversation_id,
+            error: errorMessage(error),
+          });
         });
-      })
-      .catch((error) => {
-        console.warn('[pending-confirmations] failed to recover pending confirmations', {
-          conversation_id,
-          error: errorMessage(error),
-        });
-      });
+    };
+    recover(false);
+    const unsubscribe = subscribeConversationRecovery(conversation_id, () => recover(true));
 
     const off = ipcBridge.conversation.confirmation.remove.on((event) => {
       if (event.conversation_id !== conversation_id) return;
+      removed?.add(event.id);
       updateMessageList((list) => removePermissionMessage(list, { id: event.id, call_id: event.id }));
     });
 
     return () => {
-      cancelled = true;
+      generation++;
+      unsubscribe();
       off();
     };
   }, [conversation_id, updateMessageList]);

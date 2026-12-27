@@ -96,17 +96,38 @@ describe('conversation scheduled-task menu item', () => {
     await waitFor(() => expect(onCreateCronTask).toHaveBeenCalledWith(conversation));
   });
 
-  it('offers direct deletion below Archive without triggering archive', async () => {
+  it.each([false, true])('puts Delete first and keeps Archive last (Export enabled: %s)', async (withExport) => {
     const onDelete = vi.fn();
     const onArchive = vi.fn();
-    render(<ConversationRow {...makeProps({ onDelete, onArchive })} />);
-    const item = await screen.findByText('common.delete');
-    expect(
-      screen.getByText('conversation.history.archive').compareDocumentPosition(item) & Node.DOCUMENT_POSITION_FOLLOWING
-    ).toBeTruthy();
-    fireEvent.click(item);
+    render(<ConversationRow {...makeProps({ onDelete, onArchive, onExport: withExport ? vi.fn() : undefined })} />);
+    const items = await screen.findAllByRole('menuitem');
+    expect(items.map((item) => item.textContent)).toEqual([
+      'common.delete',
+      'conversation.history.pin',
+      'conversation.history.markAsUnread',
+      'conversation.history.rename',
+      'conversation.history.createCronTask',
+      ...(withExport ? ['conversation.history.export'] : []),
+      'conversation.history.archive',
+    ]);
+    expect(items[0].closest('.arco-dropdown-menu')).toHaveClass('conversation-row-menu');
+    expect(onDelete).not.toHaveBeenCalled();
+    fireEvent.click(items[0]);
     await waitFor(() => expect(onDelete).toHaveBeenCalledWith(conversation));
     expect(onArchive).not.toHaveBeenCalled();
+  });
+
+  it('makes the first keyboard action reachable without deleting on open', async () => {
+    const onDelete = vi.fn();
+    const props = makeProps({ onDelete, menuVisible: false });
+    const { rerender } = render(<ConversationRow {...props} />);
+    fireEvent.click(screen.getByRole('button', { name: 'common.more' }), { detail: 0 });
+    rerender(<ConversationRow {...props} menuVisible />);
+    const first = await screen.findByRole('menuitem', { name: 'common.delete' });
+    await waitFor(() => expect(first).toHaveFocus());
+    expect(onDelete).not.toHaveBeenCalled();
+    fireEvent.keyDown(first, { key: 'Enter', keyCode: 13 });
+    expect(onDelete).toHaveBeenCalledExactlyOnceWith(conversation);
   });
 
   it('keeps row actions hidden while batch selection is active', () => {

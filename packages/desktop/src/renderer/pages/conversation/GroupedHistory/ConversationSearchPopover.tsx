@@ -214,7 +214,7 @@ const ConversationSearchPopover: React.FC<ConversationSearchPopoverProps> = ({
   );
 
   useEffect(() => {
-    void runSearch(0, false);
+    void runSearch(1, false);
   }, [runSearch]);
 
   useEffect(() => {

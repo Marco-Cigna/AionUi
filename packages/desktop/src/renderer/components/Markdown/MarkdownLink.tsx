@@ -6,6 +6,7 @@
 
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import type { ChatFileRef } from '@/common/types/chatFile';
 import { InsideFileLink } from '@/renderer/components/media/ExternalFileButton';
 import { useOptionalPreviewContext } from '@/renderer/pages/conversation/Preview/context/PreviewContext';
 import { openExternalUrl } from '@/renderer/utils/platform';
@@ -16,34 +17,66 @@ import { resolveLocalFileLinkReference, type LocalFileLinkReference } from './ma
 
 type MarkdownLinkProps = React.AnchorHTMLAttributes<HTMLAnchorElement> & {
   baseDir?: string;
-  resolveProjectLink?: (path: string) => LocalFileLinkReference;
+  workspace?: string;
+  projectDocument?: Extract<ChatFileRef, { kind: 'project' }>;
   onLocalFileLink?: (path: string, reference?: LocalFileLinkReference) => void | Promise<void>;
 };
 
-/** Resolve relative output links against the workspace or document, never the app URL. */
+/** Resolve one local output without opening files or treating it as an app URL.
+ * Return null for normal URLs, undefined for unsafe or unresolvable relative outputs. */
 const resolveFileLink = (
   href: string,
   baseDir?: string,
-  resolveProjectLink?: MarkdownLinkProps['resolveProjectLink']
-) => {
-  const absolute = resolveLocalFileLinkReference(href);
-  if (absolute || !isExternalPreviewPath(href)) return absolute;
-  if (/^[\\/]|[:?#]|%(?:2f|5c|3a)/i.test(href)) return null;
-  if (resolveProjectLink) {
-    try {
-      return resolveProjectLink(decodeURIComponent(href));
-    } catch {
-      return null;
+  workspace?: string,
+  projectDocument?: MarkdownLinkProps['projectDocument']
+): LocalFileLinkReference | null | undefined => {
+  if (/^(?:[a-z][a-z\d+.-]*:|[\\/])/i.test(href)) return resolveLocalFileLinkReference(href);
+  const documentLink = /\.(?:md|markdown|mdown|mkd|zip)$/i.test(href);
+  if (!documentLink && !isExternalPreviewPath(href)) return null;
+  if (/%(?:2f|5c)/i.test(href)) return undefined;
+  let path: string;
+  try {
+    path = decodeURIComponent(href).replace(/\\/g, '/');
+  } catch {
+    return undefined;
+  }
+  if (path.startsWith('/') || path.includes('\0') || /[:?#\r\n]/.test(path)) return undefined;
+
+  const base = baseDir?.replace(/\\/g, '/').replace(/\/+$/, '');
+  const root = workspace?.replace(/\\/g, '/').replace(/\/+$/, '') ?? base;
+  let parts: string[];
+  if (projectDocument) {
+    parts = projectDocument.relative_path.replace(/\\/g, '/').split('/').slice(0, -1);
+  } else {
+    if (base == null || root == null || (base !== root && !base.startsWith(`${root}/`))) return undefined;
+    parts = base.slice(root.length).split('/').filter(Boolean);
+  }
+  for (const part of path.split('/')) {
+    if (!part || part === '.') continue;
+    if (part === '..') {
+      if (!parts.length) return undefined;
+      parts.pop();
+    } else {
+      parts.push(part);
     }
   }
-  if (!baseDir) return null;
-  return resolveLocalFileLinkReference(`${baseDir.replace(/[\\/]+$/, '')}/${href.replace(/^\.\//, '')}`);
+  const relativePath = parts.join('/');
+  if (projectDocument) return { filePath: relativePath, projectEntryId: projectDocument.pe_id, rawReference: path };
+  if (root == null) return undefined;
+  const filePath = `${root}/${relativePath}`;
+  const rootPath = /^[A-Za-z]:$/.test(root) ? root + '/' : root || '/';
+  return {
+    filePath,
+    rawReference: filePath,
+    ...(documentLink && { workspaceLink: { root: rootPath, relativePath } }),
+  };
 };
 
 /** Shared link behaviour for chat messages and Markdown documents. */
 export const MarkdownLink = ({
   baseDir,
-  resolveProjectLink,
+  workspace,
+  projectDocument,
   onLocalFileLink,
   href = '',
   children,
@@ -51,7 +84,8 @@ export const MarkdownLink = ({
 }: MarkdownLinkProps) => {
   const { t } = useTranslation();
   const preview = useOptionalPreviewContext();
-  const reference = resolveFileLink(href, onLocalFileLink ? baseDir : undefined, resolveProjectLink);
+  const reference = resolveFileLink(href, onLocalFileLink ? baseDir : undefined, workspace, projectDocument);
+  if (reference === undefined) return <span>{children}</span>;
   const handleClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
     event.preventDefault();
     event.stopPropagation();

@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import type { ISendMessageResult } from '@/common/adapter/ipcBridge';
 import type { TConversationRuntimeStateKind, TConversationRuntimeSummary } from '@/common/config/storage';
 
 export type ConversationRuntimeView = {
@@ -66,7 +67,7 @@ export type ConversationRuntimeSendFailure =
 
 type ConversationRuntimeViewListener = () => void;
 type ConversationRuntimeMetadata = {
-  pendingLocalSendSeq: number | null;
+  pendingSubmission: { stop?: (turnId: string) => Promise<void> } | null;
   pendingStopTurnId: string | null;
   lastCompletedTurnId: string | null;
 };
@@ -77,7 +78,7 @@ const fallbackSnapshots = new Map<string, ConversationRuntimeView>();
 const runtimeMetadata = new Map<string, ConversationRuntimeMetadata>();
 
 const createRuntimeMetadata = (): ConversationRuntimeMetadata => ({
-  pendingLocalSendSeq: null,
+  pendingSubmission: null,
   pendingStopTurnId: null,
   lastCompletedTurnId: null,
 });
@@ -140,7 +141,7 @@ const viewFromRuntimeSummary = (
   metadata: ConversationRuntimeMetadata,
   options: { preservePendingLocalSend?: boolean } = {}
 ): ConversationRuntimeView => {
-  const pendingLocalSend = metadata.pendingLocalSendSeq !== null && options.preservePendingLocalSend !== false;
+  const pendingLocalSend = metadata.pendingSubmission !== null && options.preservePendingLocalSend !== false;
   const activeTurnId = runtime.turn_id ?? null;
   const isCancelling = runtime.state === 'cancelling';
   const localStopping =
@@ -531,7 +532,7 @@ export const turnCompleted = (
     ];
   }
   const metadata = getRuntimeMetadata(conversation_id);
-  metadata.pendingLocalSendSeq = null;
+  metadata.pendingSubmission = null;
   if (metadata.pendingStopTurnId === turn_id) {
     metadata.pendingStopTurnId = null;
   }
@@ -559,12 +560,44 @@ export const conversationDeleted = (conversation_id: string): ConversationRuntim
 
 export const localSendStarted = (conversation_id: string): ConversationRuntimeViewLogEntry[] => {
   const metadata = getRuntimeMetadata(conversation_id);
-  metadata.pendingLocalSendSeq = (metadata.pendingLocalSendSeq ?? 0) + 1;
+  metadata.pendingSubmission = {};
   metadata.pendingStopTurnId = null;
   return setConversationRuntimeSnapshot(
     conversation_id,
     localSendStartedConversationRuntimeView(runtimeViews.get(conversation_id), conversation_id)
   );
+};
+
+// Capture the identity before awaiting HTTP. A late response must never spend
+// a Stop from a newer submission or resurrect a deleted/completed turn.
+export const captureSendAcceptance = (
+  id: string,
+  accept: (turnId: string, runtime: TConversationRuntimeSummary, messageId: string) => void
+) => {
+  const submission = runtimeMetadata.get(id)?.pendingSubmission;
+  return async (result: ISendMessageResult) => {
+    if (submission && runtimeMetadata.get(id)?.pendingSubmission !== submission) return;
+    const { turn_id, runtime, msg_id } = result;
+    accept(turn_id, runtime, msg_id);
+    const view = runtimeViews.get(id);
+    if (
+      submission?.stop &&
+      !result.delivered_midturn &&
+      runtime.turn_id === turn_id &&
+      view?.activeTurnId === turn_id &&
+      view.isProcessing &&
+      !view.localStopping
+    ) {
+      await submission.stop(turn_id);
+    }
+  };
+};
+
+export const deferStopUntilAccepted = (id: string, stop: (turnId: string) => Promise<void>): boolean => {
+  const submission = runtimeMetadata.get(id)?.pendingSubmission;
+  if (!submission || runtimeViews.get(id)?.activeTurnId) return false;
+  submission.stop ??= stop;
+  return true;
 };
 
 export const localSendAccepted = (
@@ -576,7 +609,7 @@ export const localSendAccepted = (
   const metadata = getRuntimeMetadata(conversation_id);
   const staleAfterCompleted = isStaleCompletedRuntimeSummary(runtime, metadata);
   if (!staleAfterCompleted) {
-    metadata.pendingLocalSendSeq = null;
+    metadata.pendingSubmission = null;
   }
   return setConversationRuntimeSnapshot(
     conversation_id,
@@ -605,7 +638,7 @@ export const localSendFailed = (
   failure: ConversationRuntimeSendFailure
 ): ConversationRuntimeViewLogEntry[] => {
   const metadata = getRuntimeMetadata(conversation_id);
-  metadata.pendingLocalSendSeq = null;
+  metadata.pendingSubmission = null;
   return setConversationRuntimeSnapshot(
     conversation_id,
     localSendFailedConversationRuntimeView(runtimeViews.get(conversation_id), conversation_id, failure)

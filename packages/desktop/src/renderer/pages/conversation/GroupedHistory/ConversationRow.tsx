@@ -12,7 +12,7 @@ import { CronJobIndicator } from '@/renderer/pages/cron';
 import { resolveConversationLeadingMark } from '@/renderer/pages/conversation/utils/conversationAssistantIdentity';
 import { cleanupSiderTooltips, getSiderTooltipProps } from '@/renderer/utils/ui/siderTooltip';
 import { useLayoutContext } from '@/renderer/hooks/context/LayoutContext';
-import { Checkbox, Dropdown, Menu, Spin, Tooltip } from '@arco-design/web-react';
+import { Button, Checkbox, Dropdown, Menu, Spin, Tooltip } from '@arco-design/web-react';
 import {
   Attention,
   Delete,
@@ -68,6 +68,7 @@ const ConversationRow: React.FC<ConversationRowProps> = (props) => {
     getJobStatus,
   } = props;
   const { t } = useTranslation();
+  const focusFirstAction = React.useRef(false);
   const { info: assistantInfo } = usePresetAssistantInfo(conversation);
   const isPinned = isConversationPinned(conversation);
   // Fork-lineage badge: present only on forked conversations (extra.fork is
@@ -258,10 +259,10 @@ const ConversationRow: React.FC<ConversationRowProps> = (props) => {
         {!batchMode && (
           <div
             className={classNames(
-              'absolute end-8px top-1/2 -translate-y-1/2 items-center justify-end !collapsed-hidden',
+              'absolute end-8px top-1/2 -translate-y-1/2 flex items-center justify-end !collapsed-hidden',
               {
-                flex: isMobile || menuVisible,
-                'hidden group-hover:flex': !isMobile && !menuVisible,
+                'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100':
+                  !isMobile && !menuVisible,
               }
             )}
             onClick={(event) => {
@@ -271,6 +272,13 @@ const ConversationRow: React.FC<ConversationRowProps> = (props) => {
             <Dropdown
               droplist={
                 <Menu
+                  className='conversation-row-menu'
+                  ref={(menu) => {
+                    if (menuVisible && focusFirstAction.current && menu instanceof HTMLElement) {
+                      focusFirstAction.current = false;
+                      menu.querySelector<HTMLElement>('[role="menuitem"]')?.focus({ preventScroll: true });
+                    }
+                  }}
                   onClickMenuItem={(key) => {
                     if (key === 'pin') {
                       onTogglePin(conversation);
@@ -299,6 +307,12 @@ const ConversationRow: React.FC<ConversationRowProps> = (props) => {
                     if (key === 'delete') onDelete(conversation);
                   }}
                 >
+                  <Menu.Item key='delete'>
+                    <div className='flex items-center gap-8px text-danger-6'>
+                      <Delete theme='outline' size='14' />
+                      <span>{t('common.delete')}</span>
+                    </div>
+                  </Menu.Item>
                   <Menu.Item key='pin'>
                     <div className='flex items-center gap-8px'>
                       <Pushpin theme='outline' size='14' />
@@ -339,37 +353,31 @@ const ConversationRow: React.FC<ConversationRowProps> = (props) => {
                       <span>{t('conversation.history.archive')}</span>
                     </div>
                   </Menu.Item>
-                  <Menu.Item key='delete'>
-                    <div className='flex items-center gap-8px text-danger-6'>
-                      <Delete theme='outline' size='14' />
-                      <span>{t('common.delete')}</span>
-                    </div>
-                  </Menu.Item>
                 </Menu>
               }
               trigger='click'
               position='br'
+              triggerProps={{ boundaryDistance: { top: 4, left: 4 }, updateOnScroll: true }}
               popupVisible={menuVisible}
               onVisibleChange={(visible) => onMenuVisibleChange(conversation.id, visible)}
               getPopupContainer={() => document.body}
               unmountOnExit={false}
             >
-              <span
+              <Button
+                type='text'
+                aria-label={t('common.more')}
+                aria-haspopup='menu'
+                aria-expanded={menuVisible}
                 data-testid={`conversation-row-menu-${conversation.id}`}
-                className={classNames(
-                  'flex-center cursor-pointer transition-colors text-t-secondary hover:text-t-primary size-20px rd-4px sider-action-btn',
-                  {
-                    flex: isMobile || menuVisible,
-                    'hidden group-hover:flex': !isMobile && !menuVisible,
-                  }
-                )}
+                className='flex-center cursor-pointer transition-colors !text-t-secondary hover:!text-t-primary !size-20px !p-0 !rd-4px sider-action-btn'
                 onClick={(event) => {
                   event.stopPropagation();
+                  focusFirstAction.current = 'detail' in event && event.detail === 0;
                   onOpenMenu(conversation);
                 }}
               >
                 <MoreOne theme='outline' size='14' fill='currentColor' className='block leading-none' />
-              </span>
+              </Button>
             </Dropdown>
           </div>
         )}

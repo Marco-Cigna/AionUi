@@ -314,7 +314,7 @@
       "taskCounts": "Tasks: {{done}} done · {{running}} running · {{assigned}} assigned · {{pending}} pending ({{total}} shown)",
       "workerCounts": "Workers: {{active}} running / {{total}} total",
       "unknown": "{{count}} unknown",
-      "tokens": "Team tokens including cache reads: {{tokens}} ({{turns}} turns)"
+      "tokens": "Reported team tokens · {{tokens}} ({{turns}} turns)"
     },
     "chatUnavailable": "Lead conversation unavailable.",
     "chatLoadFailed": "Could not load the Lead conversation.",
@@ -412,7 +412,8 @@
     "kpi": {
       "workersRunning": "workers running",
       "teamAverage": "team average per completed task shown",
-      "tokensWithCache": "Team tokens incl. cache reads",
+      "unmeasuredTurns": "Turns with unknown usage · {{count}}",
+      "reportedTokens": "Reported team tokens",
       "tokensToday": "tokens used",
       "perTask": "per finished task",
       "leadWakes": "Lead wake-ups",

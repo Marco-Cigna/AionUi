@@ -356,7 +356,7 @@
       "taskCounts": "Tasks: {{done}} done · {{running}} running · {{assigned}} assigned · {{pending}} pending ({{total}} shown)",
       "workerCounts": "Workers: {{active}} running / {{total}} total",
       "unknown": "{{count}} unknown",
-      "tokens": "Team tokens including cache reads: {{tokens}} ({{turns}} turns)"
+      "tokens": "보고된 팀 토큰 수 · {{tokens}} ({{turns}} 턴)"
     },
     "col": {
       "waiting": "Waiting"
@@ -364,7 +364,8 @@
     "kpi": {
       "workersRunning": "workers running",
       "teamAverage": "team average per completed task shown",
-      "tokensWithCache": "Team tokens incl. cache reads"
+      "unmeasuredTurns": "사용량을 알 수 없는 턴 · {{count}}",
+      "reportedTokens": "보고된 팀 토큰 수"
     },
     "drawer": {
       "retryPrompt": "Check task {{id}} and propose a retry or reassignment. Preserve any pending approval.",

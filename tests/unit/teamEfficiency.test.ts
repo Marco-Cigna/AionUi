@@ -32,6 +32,7 @@ import {
 } from '@/renderer/pages/team/efficiency/teamBoardState';
 import {
   formatTeamStatusSummary,
+  formatTeamTokens,
   formatTokenCount,
   parseLeadTeamSlashCommand,
   TEAM_LEAD_SLASH_COMMANDS,
@@ -149,6 +150,7 @@ describe('teamSlashCommands', () => {
         team_id: 'team-1',
         totals: {
           turns: 6,
+          known_tokens: 45_000,
           unknown_usage_turns: 0,
           input_tokens: 40_000,
           output_tokens: 5_000,
@@ -166,7 +168,29 @@ describe('teamSlashCommands', () => {
     expect(text).toContain('Auto-dispatch off');
     expect(text).toContain('1 done · 0 running · 1 assigned · 0 pending (2 shown)');
     expect(text).toContain('Workers: 0 running / 1 total');
-    expect(text).toContain('60k (6 turns)');
+    expect(text).toContain('45k (6 turns)');
+  });
+
+  it('separates verified attempts from unknown turns and omits averages for partial data', async () => {
+    const i18n = createInstance();
+    await i18n.init({ lng: 'en-US', resources: { 'en-US': { translation: { team: teamStrings } } } });
+    const totals = {
+      turns: 4,
+      input_tokens: 800,
+      output_tokens: 75,
+      cache_read_tokens: 900,
+      cache_write_tokens: 30,
+      thought_tokens: 45,
+      unknown_usage_turns: 1,
+      wakes_by_source: {},
+    };
+    expect(formatTeamTokens({ ...totals, known_tokens: 970 }, i18n.t)).toEqual({
+      value: '970',
+      missing: 'Turns with unknown usage · 1',
+      averageBase: undefined,
+    });
+    expect(formatTeamTokens(totals, i18n.t).value).toBe('Unknown');
+    expect(formatTeamTokens({ ...totals, unknown_usage_turns: 0, known_tokens: 970 }, i18n.t).averageBase).toBe(970);
   });
 });
 

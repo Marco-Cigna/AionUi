@@ -9,6 +9,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { configService } from '@/common/config/configService';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import MarkdownView from '@/renderer/components/Markdown';
+import { ConversationProvider } from '@/renderer/hooks/context/ConversationContext';
 
 const copyTextMock = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 
@@ -106,6 +107,42 @@ describe('MarkdownView local file links', () => {
     expect(links.openExternalUrl).not.toHaveBeenCalled();
     expect(links.openBrowserTab).toHaveBeenCalledWith('https://example.org/');
   });
+
+  it.each(['report.md', 'report.markdown', 'A%20B.zip'])(
+    'resolves %s within the chat workspace only on activation',
+    (name) => {
+      const onOpen = vi.fn();
+      render(
+        <ConversationProvider value={{ conversation_id: 'one', type: 'acp', workspace: 'C:\\Reports' }}>
+          <MarkdownView onLocalFileLink={onOpen}>{`[output](./nested/${name})`}</MarkdownView>
+        </ConversationProvider>
+      );
+      expect(onOpen).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'output' }));
+      const relativePath = 'nested/' + decodeURIComponent(name);
+      expect(onOpen).toHaveBeenCalledExactlyOnceWith(
+        'C:/Reports/' + relativePath,
+        expect.objectContaining({ workspaceLink: { root: 'C:/Reports', relativePath } })
+      );
+      expect(links.openExternalUrl).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(['../report.md', '%2e%2e/other.zip', 'x%5C..%5Cdoc.md', './bad%ZZ.zip', './bad%00.md'])(
+    'does not route unsafe output %s to either the renderer or the app URL',
+    (path) => {
+      const onOpen = vi.fn();
+      render(
+        <ConversationProvider value={{ conversation_id: 'one', type: 'acp', workspace: '/tmp/work' }}>
+          <MarkdownView onLocalFileLink={onOpen}>{`[output](${path})`}</MarkdownView>
+        </ConversationProvider>
+      );
+      fireEvent.click(screen.getByText('output'));
+      expect(onOpen).not.toHaveBeenCalled();
+      expect(links.openExternalUrl).not.toHaveBeenCalled();
+      expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    }
+  );
 
   it('renders local file links as app controls instead of browser anchors', () => {
     const onLocalFileLink = vi.fn();

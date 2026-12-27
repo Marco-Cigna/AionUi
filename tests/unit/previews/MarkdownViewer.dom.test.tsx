@@ -4,9 +4,11 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { beforeEach, describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
+import { Message } from '@arco-design/web-react';
+import { setCurrentProject } from '@/renderer/pages/conversation/explorer/currentProjectStore';
 
 const previewMocks = vi.hoisted(() => ({
   openPreview: vi.fn(),
@@ -15,6 +17,7 @@ const copyTextMock = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 
 vi.mock('@/common', () => ({
   ipcBridge: {
+    project: { resolveRef: { invoke: vi.fn() } },
     fs: {
       openPreviewFile: { invoke: vi.fn().mockResolvedValue(undefined) },
       fetchRemoteImage: { invoke: vi.fn() },
@@ -48,7 +51,7 @@ vi.mock('@/renderer/hooks/chat/useTypingAnimation', () => ({
 }));
 
 vi.mock('@/renderer/utils/platform', () => ({
-  isElectronDesktop: () => true,
+  isElectronDesktop: vi.fn(() => true),
   openExternalUrl: vi.fn().mockResolvedValue(undefined),
 }));
 
@@ -113,7 +116,7 @@ vi.mock('@icon-park/react', () => ({
 
 import MarkdownViewer from '@/renderer/pages/conversation/Preview/components/viewers/MarkdownViewer';
 import { ipcBridge } from '@/common';
-import { openExternalUrl } from '@/renderer/utils/platform';
+import { isElectronDesktop, openExternalUrl } from '@/renderer/utils/platform';
 
 const fileMetadata = (path: string) => ({
   name: path.split(/[\\/]/).pop() || path,
@@ -124,7 +127,16 @@ const fileMetadata = (path: string) => ({
 });
 
 describe('MarkdownViewer', () => {
+  afterEach(() => {
+    setCurrentProject(null);
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
   beforeEach(() => {
+    vi.mocked(isElectronDesktop).mockReturnValue(true);
+    vi.mocked(ipcBridge.project.resolveRef.invoke).mockReset();
+    vi.mocked(Message.error).mockClear();
     vi.mocked(ipcBridge.fs.openPreviewFile.invoke).mockClear();
     previewMocks.openPreview.mockClear();
     copyTextMock.mockClear();
@@ -135,6 +147,109 @@ describe('MarkdownViewer', () => {
     // Default: file exists (metadata resolves); tests that read set readContent.
     vi.mocked(ipcBridge.fs.getContentMetadata.invoke).mockReset().mockResolvedValue(fileMetadata('/x'));
     vi.mocked(ipcBridge.fs.readContent.invoke).mockReset().mockResolvedValue('');
+  });
+
+  it('resolves a nested Markdown report within the workspace and keeps its project identity', async () => {
+    setCurrentProject('project');
+    vi.mocked(ipcBridge.project.resolveRef.invoke).mockResolvedValue({
+      upgraded: true,
+      file: { kind: 'project', pe_id: 'main', relative_path: '' },
+    });
+    vi.mocked(ipcBridge.fs.readContent.invoke).mockResolvedValue('# Notes');
+    render(
+      <MarkdownViewer
+        workspace='/tmp/work'
+        file_path='/tmp/work/docs/index.md'
+        content='[notes](../nested/my%20notes.md)'
+      />
+    );
+    expect(ipcBridge.project.resolveRef.invoke).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'notes' }));
+    const file = { kind: 'project', pe_id: 'main', relative_path: 'nested/my notes.md' };
+    await waitFor(() =>
+      expect(previewMocks.openPreview).toHaveBeenCalledWith(
+        '# Notes',
+        'markdown',
+        expect.objectContaining({ fileRef: file, editable: false }),
+        { replace: true }
+      )
+    );
+    expect(ipcBridge.project.resolveRef.invoke).toHaveBeenCalledWith({
+      project_id: 'project',
+      file: { kind: 'local', path: '/tmp/work' },
+    });
+    expect(ipcBridge.fs.openPreviewFile.invoke).not.toHaveBeenCalled();
+  });
+
+  it('never falls back to unscoped local access after a failed workspace lookup', async () => {
+    setCurrentProject('project');
+    vi.mocked(ipcBridge.project.resolveRef.invoke).mockRejectedValue(new Error('no access'));
+    render(<MarkdownViewer workspace='/tmp/work' file_path='/tmp/work/docs/index.md' content='[notes](../notes.md)' />);
+    fireEvent.click(screen.getByRole('button', { name: 'notes' }));
+    await waitFor(() => expect(Message.error).toHaveBeenCalledWith('messages.openLinkFailed'));
+    expect(ipcBridge.fs.getContentMetadata.invoke).not.toHaveBeenCalled();
+    expect(ipcBridge.fs.readContent.invoke).not.toHaveBeenCalled();
+  });
+
+  it('never clamps a project escape back into the project root', () => {
+    const fileRef = { kind: 'project', pe_id: 'main', relative_path: 'docs/index.md' } as const;
+    render(<MarkdownViewer content='[notes](../../notes.md)' fileRef={fileRef} />);
+    expect(screen.getByText('notes').closest('a,button')).toBeNull();
+    expect(ipcBridge.fs.getContentMetadata.invoke).not.toHaveBeenCalled();
+  });
+
+  it('shows the missing-file notice when the referenced document disappears', async () => {
+    vi.mocked(ipcBridge.fs.getContentMetadata.invoke).mockRejectedValue(new Error('missing'));
+    const fileRef = { kind: 'project', pe_id: 'main', relative_path: 'docs/index.md' } as const;
+    render(<MarkdownViewer content='[notes](../notes.md)' fileRef={fileRef} />);
+    fireEvent.click(screen.getByRole('button', { name: 'notes' }));
+    await waitFor(() =>
+      expect(previewMocks.openPreview).toHaveBeenCalledWith(
+        '',
+        'markdown',
+        expect.objectContaining({ missingFile: true, editable: false }),
+        { replace: true }
+      )
+    );
+  });
+
+  it.each([true, false])('downloads a project ZIP once with unmodified bytes (desktop: %s)', async (desktop) => {
+    vi.mocked(isElectronDesktop).mockReturnValue(desktop);
+    const fileRef = { kind: 'project', pe_id: 'main', relative_path: 'docs/index.md' } as const;
+    const blob = new Blob([new Uint8Array([80, 75, 3, 4, 0, 255])], { type: 'application/zip' });
+    const fetch = vi.fn().mockResolvedValue({ ok: true, blob: async () => blob });
+    vi.stubGlobal('fetch', fetch);
+    const create = vi.fn().mockReturnValue('blob:test');
+    vi.stubGlobal(
+      'URL',
+      class extends URL {
+        static createObjectURL = create;
+        static revokeObjectURL = vi.fn();
+      }
+    );
+    const downloads: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      downloads.push(this.download);
+    });
+    render(<MarkdownViewer content='[bundle](../My%20archive.zip)' fileRef={fileRef} />);
+    fireEvent.click(screen.getByRole('button', { name: 'bundle' }));
+    await waitFor(() => expect(downloads).toEqual(['My archive.zip']));
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining('/api/fs/stream?kind=project&pe_id=main&relative_path=My+archive.zip')
+    );
+    expect(create).toHaveBeenCalledExactlyOnceWith(blob);
+    expect(ipcBridge.fs.openPreviewFile.invoke).not.toHaveBeenCalled();
+    expect(previewMocks.openPreview).not.toHaveBeenCalled();
+  });
+
+  it('reports a missing ZIP without opening a host application or a binary preview', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 404 }));
+    const fileRef = { kind: 'project', pe_id: 'main', relative_path: 'docs/index.md' } as const;
+    render(<MarkdownViewer content='[bundle](../bundle.zip)' fileRef={fileRef} />);
+    fireEvent.click(screen.getByRole('button', { name: 'bundle' }));
+    await waitFor(() => expect(Message.error).toHaveBeenCalledWith('messages.downloadFailed'));
+    expect(ipcBridge.fs.openPreviewFile.invoke).not.toHaveBeenCalled();
+    expect(previewMocks.openPreview).not.toHaveBeenCalled();
   });
 
   it('opens a project PNG by identity from an inline image', async () => {
