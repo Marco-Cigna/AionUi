@@ -23,14 +23,15 @@
     It runs as a one-time scheduled task so it survives AionUi or the terminal
     closing. Log: %TEMP%\aionui-update.log.
 
-  Your data (%APPDATA%\AionUi: conversations, assistants, teams, settings) is
-  never touched; only the program files are replaced.
+  The candidate Core checks migrations on a temporary SQLite backup before
+  handoff and again before installation. Only program files are replaced.
+  The first upgrade from a build without team-check protection is manual.
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts\update-app.ps1 -EnableAutoUpdate
   powershell -ExecutionPolicy Bypass -File scripts\update-app.ps1 -DisableAutoUpdate
   powershell -ExecutionPolicy Bypass -File scripts\update-app.ps1                 # update now
-  powershell -ExecutionPolicy Bypass -File scripts\update-app.ps1 -SkipBuild      # install out\ as it is
+  powershell -ExecutionPolicy Bypass -File scripts\update-app.ps1 -SkipBuild      # verify and install a paired out\ build
 #>
 [CmdletBinding()]
 param(
@@ -46,7 +47,7 @@ param(
   [switch]$SkipBuild,
   # Rebuild native modules (only needed when native dependencies changed).
   [switch]$RebuildNative,
-  # Rebuild the sibling AionCore Rust binary before packaging.
+  # Backwards compatible. Every local build now asks Cargo to refresh Core.
   [switch]$RebuildAionCore,
   # Optional path to a local AionCore checkout (defaults to sibling ..\AionCore if present).
   [string]$AionCoreDir = '',
@@ -63,6 +64,9 @@ $TaskName = 'AionUi-Update'
 $CheckTaskName = 'AionUi-Update-Check'
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 $UpdatesDir = Join-Path $env:LOCALAPPDATA 'AionUi-updates'
+. (Join-Path $PSScriptRoot 'forkUpdate\updateGuard.ps1')
+$PackagedCore = Join-Path $RepoRoot 'out\win-unpacked\resources\bundled-aioncore\win32-x64\aioncore.exe'
+$Probe = Join-Path $PSScriptRoot 'forkUpdate\checkDatabase.cjs'
 $LogFile = if ($Stage) { Join-Path $UpdatesDir 'check.log' } else { Join-Path $env:TEMP 'aionui-update.log' }
 
 # --- Helpers -----------------------------------------------------------------------
@@ -146,6 +150,12 @@ function Use-Node {
   # Prefer fnm's default Node; an old Node on PATH breaks the build tools.
   $fnmDefault = Join-Path $env:APPDATA 'fnm\aliases\default'
   if (Test-Path (Join-Path $fnmDefault 'node.exe')) { $env:Path = "$fnmDefault;$env:Path" }
+  # Scheduled tasks may not inherit the interactive Bun path. Keep a portable
+  # copy scoped to the updater, without altering the user's global PATH.
+  if (-not (Get-Command bunx -ErrorAction SilentlyContinue)) {
+    $tools = Join-Path $UpdatesDir 'tools'
+    if (Test-Path -LiteralPath (Join-Path $tools 'bunx.exe')) { $env:Path = "$tools;$env:Path" }
+  }
   $version = (& node --version) -replace '^v', ''
   if ([int]($version.Split('.')[0]) -lt 20) { throw "Node $version is too old; install Node 20+ (fnm default)." }
   Write-Log "Using Node $version"
@@ -203,36 +213,24 @@ function Sync-LocalAionCore([string]$CoreDir) {
   if (-not $CoreDir) { return '' }
   $coreCommit = Get-LocalAionCoreCommit $CoreDir
   $releaseBin = Join-Path $CoreDir 'target\release\aioncore.exe'
-  $bundledManifestPath = Join-Path $RepoRoot 'resources\bundled-aioncore\win32-x64\manifest.json'
-  $bundledManifest = Read-JsonFile $bundledManifestPath
-  $bundledCommit = if ($bundledManifest -and $bundledManifest.sourceType -eq 'local' -and $bundledManifest.source) {
-    "$($bundledManifest.source.commit)"
-  } else {
-    ''
-  }
-
-  # Rebuild whenever the bundled binary is not from the checkout's HEAD. The
-  # manifest is stamped with HEAD at copy time, so copying an older release
-  # binary would label it current and later checks would never rebuild it.
-  $needsBuild = $RebuildAionCore -or (-not (Test-Path $releaseBin)) -or ($coreCommit -and $bundledCommit -ne $coreCommit)
-  if ($needsBuild) {
-    $cargoBin = Join-Path $env:USERPROFILE '.cargo\bin'
-    if (Test-Path $cargoBin) { $env:Path = "$cargoBin;$env:Path" }
-    Write-Log "Building local AionCore in $CoreDir..."
-    Push-Location $CoreDir
-    try {
-      $cargoExit = Invoke-Logged 'cargo' @('build', '--release', '-p', 'aionui-app')
-      if ($cargoExit -ne 0) { throw "Local AionCore build failed (exit $cargoExit)." }
-    } finally {
-      Pop-Location
+  # Cargo reuses current artifacts. The staging manifest alone cannot prove
+  # that target\release still belongs to the same checkout.
+  $cargoBin = Join-Path $env:USERPROFILE '.cargo\bin'
+  if (Test-Path $cargoBin) { $env:Path = "$cargoBin;$env:Path" }
+  Write-Log "Building local AionCore in $CoreDir..."
+  Push-Location $CoreDir
+  try {
+    $cargoExit = Invoke-Logged 'cargo' @('build', '--release', '-p', 'aionui-app', '--target-dir', (Join-Path $CoreDir 'target'))
+    if ($cargoExit -ne 0 -or -not (Test-Path -LiteralPath $releaseBin -PathType Leaf)) {
+      throw "Local AionCore build failed (exit $cargoExit)."
     }
+  } finally {
+    Pop-Location
   }
 
-  if (Test-Path $releaseBin) {
-    Write-Log "Copying local AionCore binary into bundled resources..."
-    $copyExit = Invoke-Logged 'node' @('scripts/use-local-aioncore.js', '--aioncore-dir', $CoreDir)
-    if ($copyExit -ne 0) { throw "Failed to stage local AionCore binary (exit $copyExit)." }
-  }
+  Write-Log "Copying local AionCore binary into bundled resources..."
+  $copyExit = Invoke-Logged 'node' @('scripts/use-local-aioncore.js', '--aioncore-dir', $CoreDir)
+  if ($copyExit -ne 0) { throw "Failed to stage local AionCore binary (exit $copyExit)." }
   return $coreCommit
 }
 
@@ -247,7 +245,8 @@ function Invoke-Build {
   }
   $version = (Get-Content (Join-Path $RepoRoot 'package.json') -Raw | ConvertFrom-Json).version
   $installer = Join-Path $RepoRoot "out\AionUi-$version-win-x64.exe"
-  $buildArgs = @('scripts/build-with-builder.js', 'x64', '--win', '--x64')
+  # A Core-only update must refresh the build identity compiled into Electron.
+  $buildArgs = @('scripts/build-with-builder.js', 'x64', '--win', '--x64', '--force')
   if (-not $RebuildNative) { $buildArgs += '--skip-native' }
   Write-Log "Building (node $($buildArgs -join ' '))..."
   $buildStart = Get-Date
@@ -274,6 +273,13 @@ function Invoke-Stage {
   Write-Log '--- Checking for AionUi updates'
   Set-Location $RepoRoot
 
+  # Older desktops skip the lock and final database check. Check eligibility
+  # before fetching or merging anything into the user's working tree.
+  $installed = Read-JsonFile (Join-Path $UpdatesDir 'installed.json')
+  if ($installed.guarded_updates -isnot [bool] -or -not $installed.guarded_updates) {
+    Set-CheckStatus 'failed' 'Use scripts\update-app.ps1 once manually after checks finish to enable guarded updates.'
+    return
+  }
   $branch = Invoke-Git @('rev-parse', '--abbrev-ref', 'HEAD')
   if ($branch -eq 'HEAD' -or $branch -eq 'main') { Set-CheckStatus 'skipped' "The repo is on $branch, not the fork branch"; return }
   if (Invoke-Git @('status', '--porcelain', '--untracked-files=no')) {
@@ -313,17 +319,33 @@ function Invoke-Stage {
   $coreDir = Resolve-AionCoreDir
   $coreCommit = Get-LocalAionCoreCommit $coreDir
   $buildId = if ($coreCommit) { "$head+core:$($coreCommit.Substring(0, [Math]::Min(12, $coreCommit.Length)))" } else { $head }
-  $installed = Read-JsonFile (Join-Path $UpdatesDir 'installed.json')
   $staged = Read-JsonFile (Join-Path $UpdatesDir 'staged.json')
   if ($installed -and $installed.commit -eq $buildId) { Set-CheckStatus 'up-to-date'; return }
-  if ($staged -and $staged.commit -eq $buildId -and (Test-Path $staged.installer)) { Set-CheckStatus 'staged'; return }
+  if ($staged -and $staged.commit -eq $buildId -and $staged.preflight -and $staged.installer) {
+    try {
+      $verified = Open-UpdatePayload $staged.installer "$($staged.installer).core.exe" "$($staged.installer).check.cjs" $staged.preflight
+      foreach ($file in $verified) { $file.Dispose() }
+      Set-CheckStatus 'staged'
+      return
+    } catch {
+      Write-Log 'Staged files no longer match the build. Rebuilding the candidate.'
+    }
+  }
 
   Set-CheckStatus 'building' "Building $($head.Substring(0, 7))"
   $env:AIONUI_BUILD_COMMIT = $buildId
   $built = Invoke-Build
-  $target = Join-Path $UpdatesDir "AionUi-$($head.Substring(0, 12)).exe"
-  Copy-Item $built $target -Force
-  Get-ChildItem $UpdatesDir -Filter 'AionUi-*.exe' | Where-Object { $_.FullName -ne $target } | Remove-Item -Force
+  $preflight = Get-UpdatePreflight $built
+  $target = Join-Path $UpdatesDir "AionUi-$($preflight.installer.Substring(0, 24)).exe"
+  $payload = Open-UpdatePayload $built $PackagedCore $Probe $preflight
+  try {
+    Confirm-UpdateDatabase $PackagedCore $Probe $preflight
+    Copy-Item -LiteralPath $built -Destination $target -Force
+    Copy-Item -LiteralPath $PackagedCore -Destination "$target.core.exe" -Force
+    Copy-Item -LiteralPath $Probe -Destination "$target.check.cjs" -Force
+  } finally {
+    foreach ($file in $payload) { $file.Dispose() }
+  }
 
   $range = $null
   $installedUiCommit = if ($installed -and $installed.commit) { ($installed.commit -split '\+core:')[0] } else { $null }
@@ -342,6 +364,7 @@ function Invoke-Stage {
       commit      = $buildId
       built_at_ms = (Get-NowMs)
       installer   = $target
+      preflight   = $preflight
       changes     = $changes
     })
   Set-CheckStatus 'staged' "Staged $($head.Substring(0, 7)) with $($changes.Count) change(s)"
@@ -421,11 +444,14 @@ try {
   $installDir = Get-InstallDir
   Write-Log "Repo: $RepoRoot"
   Write-Log "Install folder: $installDir"
+  if (-not [string]::IsNullOrWhiteSpace($env:AIONUI_BACKEND_BIN)) {
+    throw 'Unset AIONUI_BACKEND_BIN so AionUi will use the Core tested by this update.'
+  }
   $version = (Get-Content (Join-Path $RepoRoot 'package.json') -Raw | ConvertFrom-Json).version
   $installer = Join-Path $RepoRoot "out\AionUi-$version-win-x64.exe"
 
+  Use-Node
   if (-not $SkipBuild) {
-    Use-Node
     if ($SyncUpstream) {
       Write-Log 'Merging upstream...'
       if ((Invoke-Logged 'node' @('scripts/sync-upstream.mjs')) -ne 0) { throw 'Upstream sync needs attention (see the log); nothing was built or installed.' }
@@ -437,9 +463,15 @@ try {
     throw "No installer at $installer; run without -SkipBuild."
   }
 
+  $preflight = Get-UpdatePreflight $installer
+  $payload = Open-UpdatePayload $installer $PackagedCore $Probe $preflight
+  Confirm-UpdateDatabase $PackagedCore $Probe $preflight
+  $manualMarker = Open-ManualUpdateMarker $UpdatesDir
   if (Get-AppProcesses $installDir) {
+    $ready = Open-TeamUpdateLock $UpdatesDir
+    $ready.Dispose()
     Write-Log 'Waiting for AionUi to quit (including the tray icon)...'
-    Show-Notice "The AionUi update is ready.`n`nQuit AionUi (including the tray icon) and it installs automatically, then AionUi starts again. Your data is kept."
+    Show-Notice "The AionUi update is ready.`n`nWait for all team checks to finish, then quit AionUi (including the tray icon) to install."
     $deadline = (Get-Date).AddHours(23)
     while (Get-AppProcesses $installDir) {
       if ((Get-Date) -gt $deadline) { throw 'AionUi was not closed within a day; run again with -SkipBuild to install.' }
@@ -448,6 +480,9 @@ try {
     Start-Sleep -Seconds 2
   }
 
+  $teamLock = Open-TeamUpdateLock $UpdatesDir
+  Confirm-UpdateDatabase $PackagedCore $Probe $preflight
+  if (Get-AppProcesses $installDir) { throw 'AionUi reopened. Installation deferred.' }
   $asar = Join-Path $installDir 'resources\app.asar'
   $before = if (Test-Path $asar) { (Get-Item $asar).LastWriteTime } else { [datetime]::MinValue }
   Write-Log 'Installing...'
@@ -458,6 +493,10 @@ try {
   }
   Write-Log "Installed AionUi $version into $installDir"
 
+  $teamLock.Dispose()
+  $teamLock = $null
+  $manualMarker.Dispose()
+  $manualMarker = $null
   if (-not $NoRelaunch) {
     Start-Process -FilePath (Join-Path $installDir 'AionUi.exe')
     Write-Log 'Started AionUi'
@@ -468,6 +507,9 @@ try {
   Write-Log "FAILED: $($_.Exception.Message)"
   if ($Detached) { Show-Notice "AionUi update failed:`n$($_.Exception.Message)`n`nDetails: $LogFile" 16 }
 } finally {
+  if ($teamLock) { $teamLock.Dispose() }
+  if ($manualMarker) { $manualMarker.Dispose() }
+  foreach ($file in $payload) { $file.Dispose() }
   if ($Detached) { Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue }
 }
 exit $exitCode

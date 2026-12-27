@@ -18,7 +18,14 @@ import type { ForkUpdateSnapshot } from '@/common/update/forkUpdateTypes';
 /** An install that has not finished in this long counts as failed. */
 export const INSTALL_GRACE_MS = 4 * 60_000;
 
-export type StagedFile = { commit: string; built_at_ms: number; installer: string; changes?: string[] };
+type Preflight = { installer: string; core: string; probe: string; node: string };
+export type StagedFile = {
+  commit: string;
+  built_at_ms: number;
+  installer: string;
+  changes?: string[];
+  preflight: Preflight;
+};
 export type StatusFile = { state: string; message?: string; checked_at_ms?: number };
 export type AttemptFile = { commit: string; at_ms: number };
 
@@ -43,9 +50,15 @@ export function toStaged(raw: unknown): StagedFile | undefined {
   const commit = asString(raw.commit);
   const builtAt = asNumber(raw.built_at_ms);
   const installer = asString(raw.installer);
-  if (!commit || builtAt === undefined || !installer) return undefined;
+  const proof = raw.preflight;
+  if (!commit || builtAt === undefined || !installer || !isObject(proof)) return undefined;
+  const digest = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{64}$/i.test(value);
+  if (!digest(proof.installer) || !digest(proof.core) || !digest(proof.probe)) return undefined;
+  const node = asString(proof.node);
+  if (!node || !/^[a-z]:[\\/].*[\\/]node\.exe$/i.test(node)) return undefined;
+  const preflight = { installer: proof.installer, core: proof.core, probe: proof.probe, node };
   const changes = Array.isArray(raw.changes) ? raw.changes.filter((c): c is string => typeof c === 'string') : [];
-  return { commit, built_at_ms: builtAt, installer, changes };
+  return { commit, built_at_ms: builtAt, installer, changes, preflight };
 }
 
 export function toStatus(raw: unknown): StatusFile | undefined {
@@ -125,6 +138,10 @@ export function buildInstallScript(opts: {
   labels?: { installing: string; failed: string; opening: string; launchFailed: string };
   installDir: string;
   installer: string;
+  preflight: Preflight;
+  updateDir: string;
+  attemptAt: number;
+  profileDb: string;
   relaunch: boolean;
   logFile: string;
   /** Scheduled task to remove at the end, when the helper runs from one. */
@@ -133,10 +150,17 @@ export function buildInstallScript(opts: {
   const dir = psQuote(opts.installDir);
   const log = psQuote(opts.logFile);
   const labels = opts.labels;
+  const core = opts.installer + '.core.exe';
+  const probe = opts.installer + '.check.cjs';
   return [
     `$ErrorActionPreference = 'Stop'`,
     `function Log($m) { Add-Content -LiteralPath ${log} -Value ((Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + '  ' + $m) -ErrorAction SilentlyContinue }`,
     `$window = $null`,
+    `$pins = [System.Collections.Generic.List[IO.FileStream]]::new()`,
+    `function Pin-File($file, $hash) {`,
+    `  $stream = [IO.File]::Open($file, 'Open', 'Read', 'Read'); $pins.Add($stream)`,
+    `  if ((Get-FileHash -InputStream $stream -Algorithm SHA256).Hash -ne $hash) { throw 'Update files changed after staging' }`,
+    `}`,
     `function Pause-Update { if ($window) { [Windows.Forms.Application]::DoEvents() }; Start-Sleep -Milliseconds 100 }`,
     `try {`,
     ...(labels
@@ -162,11 +186,22 @@ export function buildInstallScript(opts: {
     `while (Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase) }) {`,
     `if ((Get-Date) -gt $deadline) { throw 'AionUi is still running' }; Pause-Update`,
     `}`,
+    // Core and Electron have exited. Reacquire the lock and check the final
+    // committed WAL state, even when the installer was staged days earlier.
+    `$pins.Add([IO.File]::Open((Join-Path ${psQuote(opts.updateDir)} 'team-checks.lock'), 'OpenOrCreate', 'ReadWrite', 'Read'))`,
+    `Pin-File ${psQuote(opts.installer)} ${psQuote(opts.preflight.installer)}`,
+    `Pin-File ${psQuote(core)} ${psQuote(opts.preflight.core)}`,
+    `Pin-File ${psQuote(probe)} ${psQuote(opts.preflight.probe)}`,
+    `Log 'Testing database migrations on an isolated backup'`,
+    `& ${psQuote(opts.preflight.node)} ${psQuote(probe)} ${psQuote(core)} ${psQuote(opts.profileDb)}`,
+    `if ($LASTEXITCODE -ne 0) { throw 'Database preflight failed. Installation canceled.' }`,
+    `if (Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase) }) { throw 'AionUi reopened during preflight' }`,
     `Log ('Installing ' + ${psQuote(opts.installer)})`,
     `$p = Start-Process -FilePath ${psQuote(opts.installer)} -ArgumentList @('/S', '/currentuser', ('/D=' + ${dir})) -PassThru`,
     `while (!$p.HasExited) { Pause-Update }`,
     `$p.WaitForExit(); Log ('Installer exit code ' + $p.ExitCode)`,
     `if ($p.ExitCode -ne 0) { throw 'Installer failed' }`,
+    `foreach ($file in $pins) { $file.Dispose() }; $pins.Clear()`,
     ...(opts.relaunch
       ? [
           `$reopening = $true`,
@@ -185,6 +220,12 @@ export function buildInstallScript(opts: {
       : [`Log 'Done'`]),
     `} catch {`,
     `Log $_.Exception.Message`,
+    // A completed failure must not look like an in-progress install on reopen.
+    `try {`,
+    `  $marker = Join-Path ${psQuote(opts.updateDir)} 'install-attempt.json'`,
+    `  $attempt = Get-Content -LiteralPath $marker -Raw -Encoding UTF8 | ConvertFrom-Json`,
+    `  if ($attempt.at_ms -eq ${opts.attemptAt}) { $attempt.at_ms = 0; $attempt | ConvertTo-Json | Set-Content -LiteralPath $marker -Encoding UTF8 }`,
+    `} catch { Log 'Could not mark this attempt as failed' }`,
     ...(labels
       ? [
           `if ($window) { $title.Text = if ($reopening) { ${psQuote(labels.launchFailed)} } else { ${psQuote(labels.failed)} }; $bar.Hide(); $window.ControlBox = $true; $window.Refresh(); for ($i=0; $i -lt 80 -and $window.Visible; $i++) { Pause-Update } }`,
@@ -192,6 +233,7 @@ export function buildInstallScript(opts: {
       : []),
     `exit 1`,
     `} finally {`,
+    `foreach ($file in $pins) { $file.Dispose() }`,
     `if ($window) { $window.Dispose() }`,
     ...(opts.taskName
       ? [`& (Join-Path $env:SystemRoot 'System32\\schtasks.exe') /Delete /TN ${psQuote(opts.taskName)} /F | Out-Null`]

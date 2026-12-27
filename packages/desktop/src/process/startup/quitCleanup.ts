@@ -4,12 +4,15 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { canQuitForForkUpdate } from '@process/services/forkUpdate/forkUpdateLock';
+
 type BeforeQuitEvent = {
   preventDefault: () => void;
 };
 
 type QuitCleanupDeps = {
   onBeforeQuit: (handler: (event: BeforeQuitEvent) => void) => void;
+  onQuitDeferred?: () => void;
   quitApp: () => void;
   setIsQuitting: (value: boolean) => void;
   markExplicitQuit: () => void;
@@ -78,6 +81,13 @@ export function installQuitCleanup(deps: QuitCleanupDeps): void {
 
     event.preventDefault();
     if (cleanupStarted) {
+      return;
+    }
+
+    if (!canQuitForForkUpdate()) {
+      // The tray sets this before asking Electron to quit. Allow another attempt.
+      deps.setIsQuitting(false);
+      deps.onQuitDeferred?.();
       return;
     }
 

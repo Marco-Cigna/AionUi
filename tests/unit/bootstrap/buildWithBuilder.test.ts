@@ -5,6 +5,7 @@
  */
 
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
   existsSync,
   mkdirSync,
@@ -261,6 +262,10 @@ childProcess.execSync = function mockedExecSync(command) {
 
   it.each([
     {
+      args: ['x64', '--win', '--x64', '--force'],
+      expectedArch: 'x64',
+    },
+    {
       args: ['arm64', '--win', '--arm64'],
       expectedArch: 'arm64',
     },
@@ -322,6 +327,13 @@ function ensurePlaceholder(relativePath) {
 
 childProcess.execSync = function mockedExecSync(command) {
   const commandText = String(command);
+  if (commandText.includes('bunx electron-builder') && commandText.includes('--win') && commandText.includes('--x64')) {
+    const version = JSON.parse(fs.readFileSync('package.json', 'utf8')).version;
+    const core = 'out/win-unpacked/resources/bundled-aioncore/win32-x64/aioncore.exe';
+    ensurePlaceholder(core);
+    fs.writeFileSync(core, 'packaged Core');
+    fs.writeFileSync('out/AionUi-' + version + '-win-x64.exe', 'new installer');
+  }
   if (commandText.includes('electron-vite build')) {
     ensurePlaceholder('out/main/index.js');
     ensurePlaceholder('out/preload/index.js');
@@ -361,6 +373,14 @@ childProcess.execSync = function mockedExecSync(command) {
       );
 
       if (args.includes('--win')) {
+        if (expectedArch === 'x64') {
+          const version = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8')).version;
+          const pair = JSON.parse(readFileSync(join(outDir, `AionUi-${version}-win-x64.exe.pair.json`), 'utf8'));
+          expect(pair).toEqual({
+            installer: createHash('sha256').update('new installer').digest('hex'),
+            core: createHash('sha256').update('packaged Core').digest('hex'),
+          });
+        }
         const installUtil = readFileSync(resolveAppBuilderInstallUtil(), 'utf8');
         expect(installUtil).toContain('AionUi-bundled-uninstaller override source');
         expect(installUtil).toContain('$PLUGINSDIR\\AionUi-fixed-uninstaller.exe');

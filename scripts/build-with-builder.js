@@ -446,27 +446,6 @@ function tryRemoveDir(targetDir) {
   }
 }
 
-function isProcessRunningWindows(imageName) {
-  if (process.platform !== 'win32') return false;
-  try {
-    const result = execSync(`tasklist /FI "IMAGENAME eq ${imageName}"`, {
-      stdio: ['ignore', 'pipe', 'ignore'],
-    });
-    return result.toString().toLowerCase().includes(imageName.toLowerCase());
-  } catch {
-    return false;
-  }
-}
-
-function killWindowsProcesses(imageNames) {
-  if (process.platform !== 'win32') return;
-  for (const name of imageNames) {
-    try {
-      execSync(`taskkill /F /IM ${name}`, { stdio: 'ignore' });
-    } catch {}
-  }
-}
-
 function formatExecError(error) {
   return [error?.message, error?.stdout?.toString?.(), error?.stderr?.toString?.()].filter(Boolean).join('\n').trim();
 }
@@ -842,18 +821,9 @@ try {
 
   if (process.platform === 'win32' && builderArgs.includes('--win')) {
     const winUnpackedDir = path.join(outDir, 'win-unpacked');
-    let cleaned = tryRemoveDir(winUnpackedDir);
-    if (!cleaned) {
-      const aionRunning = isProcessRunningWindows('AionUi.exe');
-      const electronRunning = isProcessRunningWindows('electron.exe');
-      if (aionRunning || electronRunning) {
-        console.log('⚠️  Detected running AionUi/Electron process. Attempting to close...');
-        killWindowsProcesses(['AionUi.exe', 'electron.exe']);
-        cleaned = tryRemoveDir(winUnpackedDir);
-        if (!cleaned) {
-          console.log('⚠️  Directory still locked. Please close any running AionUi/Electron processes and retry.');
-        }
-      }
+    // A packaging retry must never kill an installed app or its background checks.
+    if (!tryRemoveDir(winUnpackedDir)) {
+      throw new Error('Windows packaging output is locked. Close the unpacked test build and try again.');
     }
   }
 
@@ -889,7 +859,6 @@ try {
     }
     console.log('   Retrying local build with win.signAndEditExecutable=false...');
     console.log('   This fallback is intended for transient rcedit / file-lock failures on developer machines.');
-    killWindowsProcesses(['AionUi.exe', 'electron.exe']);
     cleanupWindowsPackOutput();
 
     try {
@@ -908,6 +877,31 @@ try {
     }
   }
 
+  if (isWindowsBuild && targetArch === 'x64') {
+    // Record the pair while the unpacked files still belong to this installer.
+    // A later -SkipBuild must never test an unrelated cached Core.
+    const version = JSON.parse(fs.readFileSync(packageJsonPath, 'utf8')).version;
+    const installer = path.join(outDir, `AionUi-${version}-win-x64.exe`);
+    if (fs.existsSync(installer)) {
+      const core = path.join(outDir, 'win-unpacked/resources/bundled-aioncore/win32-x64/aioncore.exe');
+      const hashFile = (file) => {
+        const hash = crypto.createHash('sha256');
+        const fd = fs.openSync(file, 'r');
+        const buffer = Buffer.allocUnsafe(1024 * 1024);
+        try {
+          let length;
+          while ((length = fs.readSync(fd, buffer)) > 0) hash.update(buffer.subarray(0, length));
+          return hash.digest('hex');
+        } finally {
+          fs.closeSync(fd);
+        }
+      };
+      fs.writeFileSync(
+        `${installer}.pair.json`,
+        JSON.stringify({ installer: hashFile(installer), core: hashFile(core) })
+      );
+    }
+  }
   console.log('✅ Build completed!');
 } catch (error) {
   buildFailed = true;

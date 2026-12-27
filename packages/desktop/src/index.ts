@@ -1178,6 +1178,12 @@ app.on('activate', () => {
 
 installQuitCleanup({
   onBeforeQuit: (handler) => app.on('before-quit', (event) => handler(event)),
+  onQuitDeferred: () => {
+    // A last-window close may have left no way to retry the update.
+    if (appReadyDone && !isWebUIMode && !getCloseToTrayEnabled() && (!mainWindow || mainWindow.isDestroyed())) {
+      createWindow();
+    }
+  },
   quitApp: () => app.quit(),
   setIsQuitting,
   markExplicitQuit: () => {

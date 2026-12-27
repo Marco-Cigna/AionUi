@@ -5,6 +5,7 @@
  */
 
 import { spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -23,7 +24,14 @@ import {
 
 const NOW = Date.UTC(2026, 10, 28, 2, 0, 0);
 const running = { commit: 'aaa111', built_at_ms: NOW - 86_400_000 };
+const preflight = {
+  installer: 'a'.repeat(64),
+  core: 'b'.repeat(64),
+  probe: 'c'.repeat(64),
+  node: 'C:\\test\\node.exe',
+};
 const staged = {
+  preflight,
   commit: 'bbb222',
   built_at_ms: NOW - 3_600_000,
   installer: 'C:/x/AionUi-bbb222.exe',
@@ -34,7 +42,8 @@ describe('fork update files', () => {
   it('parses PowerShell JSON with a byte-order mark and rejects incomplete files', () => {
     expect(parseJsonFile('\uFEFF{"commit":"c"}')).toEqual({ commit: 'c' });
     expect(parseJsonFile('nope')).toBeUndefined();
-    expect(toStaged({ commit: 'c', built_at_ms: 1, installer: 'i', changes: ['a', 2] })).toEqual({
+    expect(toStaged({ commit: 'c', built_at_ms: 1, installer: 'i', preflight, changes: ['a', 2] })).toEqual({
+      preflight,
       commit: 'c',
       built_at_ms: 1,
       installer: 'i',
@@ -47,6 +56,12 @@ describe('fork update files', () => {
       checked_at_ms: 5,
     });
     expect(toAttempt({ commit: 'c', at_ms: 9 })).toEqual({ commit: 'c', at_ms: 9 });
+  });
+
+  it('rejects legacy offers and incomplete database preflight records', () => {
+    expect(toStaged({ ...staged, preflight: undefined })).toBeUndefined();
+    expect(toStaged({ ...staged, preflight: { ...preflight, core: 'bad' } })).toBeUndefined();
+    expect(toStaged({ ...staged, preflight: { ...preflight, node: 'node' } })).toBeUndefined();
   });
 });
 
@@ -91,10 +106,33 @@ describe('resolveForkUpdate', () => {
 
 const describeWindows = process.platform === 'win32' ? describe : describe.skip;
 
+function prepareTestPayload(installer: string, exitCode = 0) {
+  const updateDir = path.dirname(installer);
+  const profileDb = path.join(updateDir, 'profile.db');
+  const digest = (file: string) => createHash('sha256').update(readFileSync(file)).digest('hex');
+  const core = installer + '.core.exe';
+  const probe = installer + '.check.cjs';
+  writeFileSync(core, 'candidate');
+  writeFileSync(
+    probe,
+    `process.exit(process.argv[2] === ${JSON.stringify(core)} && process.argv[3] === ${JSON.stringify(profileDb)} ? ${exitCode} : 2)`
+  );
+  return {
+    updateDir,
+    attemptAt: NOW,
+    profileDb,
+    preflight: { installer: digest(installer), core: digest(core), probe: digest(probe), node: process.execPath },
+  };
+}
+
 describeWindows('buildInstallScript', () => {
   it('shows localized progress outside Electron and checks for failure before restarting', () => {
     const script = buildInstallScript({
       appPid: 123,
+      updateDir: 'update',
+      attemptAt: NOW,
+      profileDb: 'profile.db',
+      preflight,
       installDir: 'App',
       installer: 'setup.exe',
       logFile: 'install.log',
@@ -124,7 +162,14 @@ describeWindows('buildInstallScript', () => {
       writeFileSync(installer, `@echo off\r\necho %* > "${record}"\r\n`);
       // Stand-in app: exits after a moment.
       const app = spawn('powershell.exe', ['-NoProfile', '-Command', 'Start-Sleep -Milliseconds 800']);
-      const script = buildInstallScript({ appPid: app.pid ?? 0, installDir, installer, relaunch: false, logFile });
+      const script = buildInstallScript({
+        appPid: app.pid ?? 0,
+        installDir,
+        installer,
+        relaunch: false,
+        logFile,
+        ...prepareTestPayload(installer),
+      });
 
       const started = Date.now();
       const result = spawnSync(
@@ -143,6 +188,47 @@ describeWindows('buildInstallScript', () => {
       rmSync(dir, { recursive: true, force: true });
     }
   }, 40_000);
+
+  it.each(['migration', 'installer', 'core', 'probe'])(
+    'blocks the install on a %s failure',
+    (failure) => {
+      const dir = mkdtempSync(path.join(os.tmpdir(), 'fork-preflight-'));
+      try {
+        const installer = path.join(dir, 'fake.cmd');
+        const record = path.join(dir, 'unexpected.txt');
+        const logFile = path.join(dir, 'update.log');
+        writeFileSync(installer, `@echo off\r\necho called > "${record}"\r\n`);
+        const options = prepareTestPayload(installer, failure === 'migration' ? 1 : 0);
+        const marker = path.join(dir, 'install-attempt.json');
+        writeFileSync(marker, JSON.stringify({ commit: 'new', at_ms: NOW }));
+        if (failure === 'core') writeFileSync(installer + '.core.exe', 'changed');
+        if (failure === 'installer') writeFileSync(installer, '@echo changed');
+        if (failure === 'probe') writeFileSync(installer + '.check.cjs', 'process.exit(0)');
+        const script = buildInstallScript({
+          appPid: 2147483647,
+          installDir: path.join(dir, 'app'),
+          installer,
+          logFile,
+          relaunch: false,
+          ...options,
+        });
+        const result = spawnSync(
+          'powershell.exe',
+          ['-NoProfile', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')],
+          { windowsHide: true, timeout: 30_000 }
+        );
+        expect(result.status).toBe(1);
+        expect(readFileSync(logFile, 'utf8')).toContain(
+          failure === 'migration' ? 'Database preflight failed' : 'Update files changed'
+        );
+        expect(existsSync(record)).toBe(false);
+        expect(toAttempt(parseJsonFile(readFileSync(marker, 'utf8')))?.at_ms).toBe(0);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+    40_000
+  );
 
   it('outlives the app when launched through a one-time scheduled task', async () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'aionui-fork-task-'));
@@ -168,6 +254,7 @@ describeWindows('buildInstallScript', () => {
       );
       const helper = buildInstallScript({
         appPid: 0,
+        ...prepareTestPayload(installer),
         installDir: path.join(dir, 'Install'),
         installer,
         relaunch: false,
