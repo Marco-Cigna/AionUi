@@ -8,6 +8,7 @@ import React, { type PropsWithChildren } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ipcBridge } from '@/common';
+import { emitter } from '@/renderer/utils/emitter';
 import { usePendingConfirmationsRecovery } from '@/renderer/pages/conversation/Messages/usePendingConfirmationsRecovery';
 import type { IMessageAcpToolCall, IMessageText, IMessageThinking } from '@/common/chat/chatLib';
 import {
@@ -522,6 +523,66 @@ describe('message merging', () => {
     });
     expect(result.current.items.map((m) => m.msg_id)).toEqual(['earlier', 'latest']);
     unmount();
+  });
+
+  it('recovers a missing accepted bubble and its reply without posting the message again', async () => {
+    vi.useFakeTimers();
+    const invoke = vi.mocked(ipcBridge.database.getConversationMessages.invoke);
+    const question = { ...createTextMessage('accepted', 'question'), position: 'right' as const };
+    const answer = { ...createTextMessage('reply', 'answer'), status: 'finish' as const };
+    const page = { oldest_cursor: null, newest_cursor: null, has_more_before: false, has_more_after: false };
+    invoke
+      .mockReset()
+      .mockResolvedValueOnce({ ...page, items: [] })
+      .mockResolvedValue({ ...page, items: [question, answer] });
+    const { result, unmount } = renderHook(
+      () => {
+        useMessageLstCache(CONVERSATION_ID);
+        return useMessageList();
+      },
+      { wrapper: CacheWrapper }
+    );
+    try {
+      await act(async () => {
+        emitter.emit('conversation.message.accepted', 'other', 'accepted');
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+      expect(invoke).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        emitter.emit('conversation.message.accepted', CONVERSATION_ID, 'accepted');
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+      expect(result.current.map((m) => m.msg_id)).toEqual(['accepted', 'reply']);
+      await act(async () => {
+        emitter.emit('conversation.message.accepted', CONVERSATION_ID, 'accepted');
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+      expect(invoke).toHaveBeenCalledTimes(2);
+    } finally {
+      unmount();
+      vi.useRealTimers();
+    }
+  });
+
+  it('cancels a missing-bubble check when the conversation closes', async () => {
+    vi.useFakeTimers();
+    const invoke = vi.mocked(ipcBridge.database.getConversationMessages.invoke);
+    invoke.mockReset().mockResolvedValue({
+      items: [],
+      oldest_cursor: null,
+      newest_cursor: null,
+      has_more_before: false,
+      has_more_after: false,
+    });
+    try {
+      const { unmount } = renderHook(() => useMessageLstCache(CONVERSATION_ID), { wrapper: CacheWrapper });
+      emitter.emit('conversation.message.accepted', CONVERSATION_ID, 'absent');
+      unmount();
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(invoke).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('recovers a missed terminal on reconnect and discards an older overlapping snapshot', async () => {

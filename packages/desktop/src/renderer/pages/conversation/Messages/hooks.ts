@@ -5,6 +5,7 @@
  */
 
 import { ipcBridge } from '@/common';
+import { addEventListener } from '@/renderer/utils/emitter';
 import { subscribeConversationRecovery } from '@/renderer/pages/conversation/runtime/subscribeConversationRecovery';
 import type { AgentStreamErrorInfo, IMessageText, IMessageTips, TMessage } from '@/common/chat/chatLib';
 import {
@@ -1216,6 +1217,24 @@ export const useMessageLstCache = (key: string) => {
     };
     gapHandlers.set(update, hold);
     const offGap = subscribeConversationRecovery(key, () => recover(false));
+    // A send can succeed over HTTP while its live echo never reaches this
+    // view. Recover the real persisted row (including resolved attachments)
+    // and any replies. Never synthesize a duplicate or repeat the send.
+    const accepted = new Set<string>();
+    let verify: ReturnType<typeof setTimeout> | undefined;
+    const offAccepted = addEventListener('conversation.message.accepted', (id, msgId) => {
+      if (id !== key) return;
+      accepted.add(msgId);
+      if (verify !== undefined) return;
+      verify = setTimeout(() => {
+        verify = undefined;
+        for (const item of listRef.current) {
+          if (item.conversation_id === key && item.position === 'right' && item.msg_id) accepted.delete(item.msg_id);
+        }
+        if (accepted.size) recover(false);
+        accepted.clear();
+      }, 750);
+    });
     const offCompleted = ipcBridge.conversation.turnCompleted.on((payload) => {
       if (payload.session_id !== key) return;
       if (needsFinal) {
@@ -1236,6 +1255,8 @@ export const useMessageLstCache = (key: string) => {
     return () => {
       recoveryEpoch.current++;
       gapHandlers.delete(update);
+      offAccepted();
+      clearTimeout(verify);
       boundary.current = undefined;
       clearTimeout(retry);
       offCompleted?.();

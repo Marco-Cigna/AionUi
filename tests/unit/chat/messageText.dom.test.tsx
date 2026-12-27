@@ -790,6 +790,16 @@ describe('MessageText delivery status badge', () => {
     expect(screen.getByTestId('message-status-badge')).toHaveTextContent('Unread');
   });
 
+  it('labels an undelivered user message even after reloading its saved row', () => {
+    render(
+      <ConversationProvider value={{ conversationId: 'conv-1', workspace: '/workspace/demo', type: 'acp' }}>
+        <MessageText message={statusMessage('error')} />
+      </ConversationProvider>
+    );
+
+    expect(screen.getByTestId('message-status-badge')).toHaveTextContent('Delivery failed');
+  });
+
   it('shows no badge once the agent has consumed the message', () => {
     render(
       <ConversationProvider value={{ conversationId: 'conv-1', workspace: '/workspace/demo', type: 'acp' }}>

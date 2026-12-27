@@ -96,6 +96,7 @@
   "askOtherPlaceholder": "Antwort eingeben",
   "requestDetails": "Anfragedetails:",
   "delivery": {
-    "pending": "Ungelesen"
+    "pending": "Ungelesen",
+    "failed": "Zustellung fehlgeschlagen"
   }
 }

@@ -42,6 +42,7 @@ class FakeWebSocket {
   static instances: FakeWebSocket[] = [];
 
   readyState = FakeWebSocket.CONNECTING;
+  send = vi.fn();
   private readonly listeners: { [K in keyof FakeSocketEventMap]: FakeSocketEventMap[K][] } = {
     open: [],
     message: [],
@@ -66,9 +67,14 @@ class FakeWebSocket {
     for (const listener of this.listeners.open) listener();
   }
 
-  dispatchClose() {
+  dispatchMessage(name: string, data: unknown = {}) {
+    for (const listener of this.listeners.message)
+      listener({ data: JSON.stringify({ name, data }) } as MessageEvent<string>);
+  }
+
+  dispatchClose(code = 1006) {
     this.readyState = FakeWebSocket.CLOSED;
-    for (const listener of this.listeners.close) listener({ code: 1006, reason: '' } as CloseEvent);
+    for (const listener of this.listeners.close) listener({ code, reason: '' } as CloseEvent);
   }
 }
 
@@ -359,6 +365,95 @@ describe('httpBridge', () => {
       expect(isBackendHttpError(new Error('other'))).toBe(false);
       expect(isBackendHttpError(null)).toBe(false);
       expect(isBackendHttpError('string')).toBe(false);
+    });
+  });
+
+  describe('realtime recovery', () => {
+    beforeEach(() => {
+      vi.resetModules();
+      vi.useFakeTimers();
+      vi.stubGlobal('window', { __backendPort: 13400 });
+      vi.stubGlobal('WebSocket', FakeWebSocket);
+      FakeWebSocket.instances = [];
+    });
+
+    afterEach(() => {
+      vi.clearAllTimers();
+      vi.useRealTimers();
+    });
+
+    it('replaces a silent OPEN socket even when close never arrives and ignores stale events', async () => {
+      const bridge = await import('@/common/adapter/httpBridge');
+      const recover = vi.fn();
+      const user = vi.fn();
+      const reply = vi.fn();
+      bridge.wsEmitter('realtime.reconnected').on(recover);
+      bridge.wsEmitter('message.userCreated').on(user);
+      bridge.wsEmitter('message.stream').on(reply);
+      const first = FakeWebSocket.instances[0];
+      first.dispatchOpen();
+      vi.advanceTimersByTime(10_000);
+      expect(first.send).toHaveBeenCalledWith(JSON.stringify({ name: 'realtime.ping', data: {} }));
+      vi.advanceTimersByTime(6_000);
+      const replacement = FakeWebSocket.instances[1];
+      replacement.dispatchOpen();
+      first.dispatchMessage('message.userCreated');
+      first.dispatchClose(1013);
+      first.dispatchOpen();
+      replacement.dispatchMessage('message.userCreated', { msg_id: 'u' });
+      replacement.dispatchMessage('message.stream', { msg_id: 'r' });
+      vi.advanceTimersByTime(3000);
+      expect([recover.mock.calls.length, FakeWebSocket.instances.length]).toEqual([1, 2]);
+      expect([user.mock.calls, reply.mock.calls]).toEqual([[[{ msg_id: 'u' }]], [[{ msg_id: 'r' }]]]);
+    });
+
+    it('keeps a quiet but responsive channel and does not probe a busy stream', async () => {
+      const bridge = await import('@/common/adapter/httpBridge');
+      bridge.wsEmitter('message.stream').on(vi.fn());
+      const current = FakeWebSocket.instances[0];
+      current.dispatchOpen();
+      for (let i = 0; i < 5; i++) {
+        vi.advanceTimersByTime(9000);
+        current.dispatchMessage('message.stream');
+      }
+      expect(current.send).not.toHaveBeenCalled();
+      for (let i = 0; i < 3; i++) {
+        vi.advanceTimersByTime(10_000);
+        current.dispatchMessage('realtime.pong');
+      }
+      expect(current.send).toHaveBeenCalledTimes(3);
+      expect(FakeWebSocket.instances).toHaveLength(1);
+    });
+
+    it('reconciles history on the first successful connection after a hung handshake', async () => {
+      const bridge = await import('@/common/adapter/httpBridge');
+      const gap = vi.fn();
+      bridge.wsEmitter('realtime.deliveryGap').on(gap);
+      vi.advanceTimersByTime(16_000);
+      FakeWebSocket.instances[1].dispatchOpen();
+      expect(gap).toHaveBeenCalledTimes(1);
+    });
+
+    it('reconnects after a server overload close without replaying any sends', async () => {
+      const bridge = await import('@/common/adapter/httpBridge');
+      const recovered = vi.fn();
+      bridge.wsEmitter('realtime.reconnected').on(recovered);
+      const current = FakeWebSocket.instances[0];
+      current.dispatchOpen();
+      current.dispatchClose(1013);
+      vi.advanceTimersByTime(1000);
+      FakeWebSocket.instances[1].dispatchOpen();
+      expect(recovered).toHaveBeenCalledOnce();
+      expect(FakeWebSocket.instances[1].send).not.toHaveBeenCalled();
+    });
+
+    it('does not retry a policy close with a dead session', async () => {
+      const bridge = await import('@/common/adapter/httpBridge');
+      bridge.wsEmitter('message.stream').on(vi.fn());
+      FakeWebSocket.instances[0].dispatchOpen();
+      FakeWebSocket.instances[0].dispatchClose(1008);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(FakeWebSocket.instances).toHaveLength(1);
     });
   });
 

@@ -934,6 +934,10 @@ Please check your local CLI tool authentication status`,
           </>
         }
         onSend={onSendHandler}
+        onRestoreFiles={() => {
+          if (atPath.length) setAtPath(atPath);
+          if (uploadFile.length) setUploadFile(uploadFile);
+        }}
         slash_commands={mergedSlashCommands}
         onSlashBuiltinCommand={onSlashBuiltinCommand}
         allowSendWhileLoading

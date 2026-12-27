@@ -7,9 +7,11 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React, { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
+import { BackendHttpError } from '@/common/adapter/httpBridge';
 
-const { layoutState } = vi.hoisted(() => ({
-  layoutState: { isMobile: false },
+const { layoutState, registerEvent } = vi.hoisted(() => ({
+  layoutState: { isMobile: false, conversationId: 'sendbox-active-focus-conversation' },
+  registerEvent: vi.fn(),
 }));
 
 vi.mock('react-i18next', () => ({
@@ -37,7 +39,7 @@ vi.mock('@/renderer/hooks/chat/useInputFocusRing', () => ({
 
 vi.mock('@/renderer/hooks/context/ConversationContext', () => ({
   useConversationContextSafe: () => ({
-    conversation_id: 'sendbox-active-focus-conversation',
+    conversation_id: layoutState.conversationId,
     type: 'acp',
   }),
 }));
@@ -116,7 +118,7 @@ vi.mock('@/renderer/hooks/system/useLiveTranscriptInsertion', async (importOrigi
 
 vi.mock('@/renderer/utils/emitter', () => ({
   emitter: { emit: vi.fn() },
-  useAddEventListener: vi.fn(),
+  useAddEventListener: registerEvent,
 }));
 
 vi.mock('@/renderer/components/chat/BtwOverlay', () => ({ default: () => null }));
@@ -131,6 +133,7 @@ const SendBoxHarness = ({
   disabled,
   initialValue = '',
   onSend = vi.fn().mockResolvedValue(undefined),
+  onRestoreFiles,
   onAddToDraft,
 }: {
   active?: boolean;
@@ -138,6 +141,7 @@ const SendBoxHarness = ({
   disabled?: boolean;
   initialValue?: string;
   onSend?: (message: string) => Promise<void | false>;
+  onRestoreFiles?: () => void;
   onAddToDraft?: () => void;
 }) => {
   const [value, setValue] = useState(initialValue);
@@ -146,6 +150,8 @@ const SendBoxHarness = ({
       value={value}
       onChange={setValue}
       onSend={onSend}
+      onRestoreFiles={onRestoreFiles}
+      allowSendWhileLoading
       active={active}
       onFocused={onFocused}
       disabled={disabled}
@@ -181,6 +187,83 @@ describe('SendBox active-controlled focus', () => {
 
     expect(onSend).toHaveBeenCalledWith('blocked message');
     await waitFor(() => expect(textarea.value).toBe('blocked message'));
+  });
+
+  it('restores a rejected draft with its files without sending it again', async () => {
+    const onSend = vi.fn().mockRejectedValue(new Error('offline'));
+    const onRestoreFiles = vi.fn();
+    render(<SendBoxHarness initialValue='my draft' onSend={onSend} onRestoreFiles={onRestoreFiles} />);
+    const textarea = screen.getByTestId('sendbox-input');
+    fireEvent.keyDown(textarea, { key: 'Enter', code: 'Enter' });
+    expect(textarea).toHaveValue('');
+    await waitFor(() => expect(textarea).toHaveValue('my draft'));
+    expect(onRestoreFiles).toHaveBeenCalledTimes(1);
+    expect(onSend).toHaveBeenCalledTimes(1);
+  });
+
+  it('restores the reply quote separately so a manual retry includes it exactly once', async () => {
+    const onSend = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue(undefined);
+    render(<SendBoxHarness initialValue='reply' onSend={onSend} />);
+    const reply = registerEvent.mock.calls.findLast(([name]) => name === 'sendbox.reply')?.[1];
+    act(() => {
+      reply({ content: 'quoted text' });
+    });
+    const textarea = screen.getByTestId('sendbox-input');
+    fireEvent.keyDown(textarea, { key: 'Enter', code: 'Enter' });
+    await waitFor(() => expect(textarea).toHaveValue('reply'));
+    expect(screen.getByText('quoted text')).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.keyDown(textarea, { key: 'Enter', code: 'Enter' });
+    });
+    expect(onSend).toHaveBeenLastCalledWith('> quoted text\n\nreply');
+  });
+
+  it('explains a busy conflict when a direct send races the start of a turn', async () => {
+    const onSend = vi.fn().mockRejectedValue(
+      new BackendHttpError({
+        method: 'POST',
+        path: '/api/conversations/test/messages',
+        status: 409,
+        body: { code: 'CONFLICT', error: 'Conversation is already running' },
+      })
+    );
+    render(<SendBoxHarness initialValue='send later' onSend={onSend} />);
+    const textarea = screen.getByTestId('sendbox-input');
+    fireEvent.keyDown(textarea, { key: 'Enter', code: 'Enter' });
+    expect(await screen.findByText('conversation.commandQueue.midturnBlocked')).toBeInTheDocument();
+    expect(textarea).toHaveValue('send later');
+  });
+
+  it.each(['typing', 'switching chats', 'sending again'])('ignores late failures after %s', async (action) => {
+    let reject!: (reason: Error) => void;
+    const request = new Promise<void>((_, fail) => {
+      reject = fail;
+    });
+    const onSend = vi.fn().mockReturnValueOnce(request).mockResolvedValue(undefined);
+    const restore = vi.fn();
+    const props = { initialValue: 'old draft', onSend, onRestoreFiles: restore };
+    const { rerender } = render(<SendBoxHarness {...props} />);
+    const textarea = screen.getByTestId('sendbox-input');
+    fireEvent.keyDown(textarea, { key: 'Enter', code: 'Enter' });
+    const previousId = layoutState.conversationId;
+    try {
+      if (action === 'switching chats') {
+        layoutState.conversationId = 'other-conversation';
+        rerender(<SendBoxHarness {...props} />);
+      } else {
+        fireEvent.change(textarea, { target: { value: 'new draft' } });
+        if (action === 'sending again') {
+          await act(async () => {
+            fireEvent.keyDown(textarea, { key: 'Enter', code: 'Enter' });
+          });
+        }
+      }
+      await act(async () => reject(new Error('late failure')));
+      expect(textarea).toHaveValue(action === 'typing' ? 'new draft' : '');
+      expect(restore).not.toHaveBeenCalled();
+    } finally {
+      layoutState.conversationId = previousId;
+    }
   });
 
   it('uses the platform primary Enter shortcut for Draft box without sending', () => {

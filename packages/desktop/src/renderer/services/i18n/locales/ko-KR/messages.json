@@ -96,6 +96,7 @@
   "askOtherPlaceholder": "답변을 입력하세요",
   "requestDetails": "요청 내용:",
   "delivery": {
-    "pending": "읽지 않음"
+    "pending": "읽지 않음",
+    "failed": "전송 실패"
   }
 }

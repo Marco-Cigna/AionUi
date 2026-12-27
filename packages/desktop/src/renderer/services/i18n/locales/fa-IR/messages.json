@@ -96,6 +96,7 @@
   "askOtherPlaceholder": "پاسخ خود را بنویسید",
   "requestDetails": "جزئیات درخواست:",
   "delivery": {
-    "pending": "خوانده‌نشده"
+    "pending": "خوانده‌نشده",
+    "failed": "ارسال ناموفق بود"
   }
 }

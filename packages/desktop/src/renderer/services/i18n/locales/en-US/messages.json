@@ -96,6 +96,7 @@
   "askOtherPlaceholder": "Type your answer",
   "requestDetails": "Request details:",
   "delivery": {
-    "pending": "Unread"
+    "pending": "Unread",
+    "failed": "Delivery failed"
   }
 }

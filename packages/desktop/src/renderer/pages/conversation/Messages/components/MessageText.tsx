@@ -130,6 +130,7 @@ const MessageText: React.FC<{
   // server (it's rendered); this only answers "has the agent picked it up
   // yet" — an IM delivered/read style badge, never a ghost/dashed bubble.
   const isPendingDelivery = isUserMessage && message.status === 'pending';
+  const deliveryFailed = isUserMessage && message.status === 'error';
   const isTeammateMessage = message.position === 'left' && message.content.teammateMessage === true;
   const senderName = message.content.senderName;
   const senderAgentType = message.content.senderAgentType;
@@ -349,9 +350,14 @@ const MessageText: React.FC<{
             </div>
           )}
         </div>
-        {isPendingDelivery && (
-          <div className='text-12px text-t-secondary mt-4px select-none' data-testid='message-status-badge'>
-            {t('messages.delivery.pending', { defaultValue: 'Unread' })}
+        {(isPendingDelivery || deliveryFailed) && (
+          <div
+            className={`text-12px mt-4px select-none ${deliveryFailed ? 'text-danger-6' : 'text-t-secondary'}`}
+            data-testid='message-status-badge'
+          >
+            {deliveryFailed
+              ? t('messages.delivery.failed', { defaultValue: 'Delivery failed' })
+              : t('messages.delivery.pending', { defaultValue: 'Unread' })}
           </div>
         )}
         {(hasTimestamp || showActions) && (

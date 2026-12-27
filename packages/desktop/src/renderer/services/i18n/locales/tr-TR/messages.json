@@ -96,6 +96,7 @@
   "askOtherPlaceholder": "Yanıtınızı yazın",
   "requestDetails": "İstek ayrıntıları:",
   "delivery": {
-    "pending": "Okunmadı"
+    "pending": "Okunmadı",
+    "failed": "İletilemedi"
   }
 }

@@ -96,6 +96,7 @@
   "askOtherPlaceholder": "輸入你的回答",
   "requestDetails": "請求內容：",
   "delivery": {
-    "pending": "未讀"
+    "pending": "未讀",
+    "failed": "傳送失敗"
   }
 }

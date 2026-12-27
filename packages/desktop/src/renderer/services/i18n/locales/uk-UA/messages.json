@@ -102,6 +102,7 @@
   "askOtherPlaceholder": "Введіть свою відповідь",
   "requestDetails": "Деталі запиту:",
   "delivery": {
-    "pending": "Непрочитано"
+    "pending": "Непрочитано",
+    "failed": "Не доставлено"
   }
 }

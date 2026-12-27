@@ -5,6 +5,7 @@
  */
 
 import { ipcBridge } from '@/common';
+import { emitter } from '@/renderer/utils/emitter';
 import { subscribeConversationRecovery } from '@/renderer/pages/conversation/runtime/subscribeConversationRecovery';
 import type { TConversationRuntimeSummary } from '@/common/config/storage';
 import {
@@ -166,6 +167,7 @@ export const useConversationRuntimeView = (conversation_id: string): UseConversa
   const markSendAccepted = useCallback(
     (turn_id: string, runtime: TConversationRuntimeSummary, msg_id?: string) => {
       flushRuntimeViewLogs(localSendAccepted(conversation_id, turn_id, runtime, msg_id));
+      if (msg_id) emitter.emit('conversation.message.accepted', conversation_id, msg_id);
       reconcileGeneratingFromRuntime(conversation_id, runtime.is_processing === true);
     },
     [conversation_id]

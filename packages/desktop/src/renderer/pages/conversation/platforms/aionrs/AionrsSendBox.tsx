@@ -866,6 +866,10 @@ const AionrsSendBox: React.FC<{
           </>
         }
         onSend={onSendHandler}
+        onRestoreFiles={() => {
+          if (atPath.length) setAtPath(atPath);
+          if (uploadFile.length) setUploadFile(uploadFile);
+        }}
         slash_commands={slash_commands}
         onSlashBuiltinCommand={onSlashBuiltinCommand}
         onAddToDraft={handleAddToQueue}

@@ -16,6 +16,7 @@ import { useLayoutContext } from '@/renderer/hooks/context/LayoutContext';
 import { useConversationContextSafe } from '@/renderer/hooks/context/ConversationContext';
 import { appendPromptToDraft, useConversationSendBoxPrefill } from '@/renderer/hooks/chat/useSendBoxDraft';
 import { usePreviewContext } from '@/renderer/pages/conversation/Preview';
+import { classifyConversationBusyError } from '@/renderer/pages/conversation/platforms/conversationBusyError';
 import {
   buildAtFileInsertion,
   getActiveAtFileQuery,
@@ -234,6 +235,8 @@ const SendBox: React.FC<{
   value?: string;
   onChange?: (value: string) => void;
   onSend: (message: string) => Promise<void | false>;
+  /** Restore the files captured by this render if a direct send is rejected. */
+  onRestoreFiles?: () => void;
   onStop?: () => Promise<void>;
   disabled?: boolean;
   /**
@@ -299,6 +302,7 @@ const SendBox: React.FC<{
   topRightOverlay?: React.ReactNode;
 }> = ({
   onSend,
+  onRestoreFiles,
   onStop,
   prefix,
   className,
@@ -394,7 +398,21 @@ const SendBox: React.FC<{
   useAddEventListener('sendbox.reply.clear', () => setReplyQuote(null), []);
 
   // 集成预览面板的"添加到聊天"功能 / Integrate preview panel's "Add to chat" functionality
-  const { setSendBoxHandler, domSnippets, removeDomSnippet, clearDomSnippets } = usePreviewContext();
+  const { setSendBoxHandler, domSnippets, addDomSnippet, removeDomSnippet, clearDomSnippets } = usePreviewContext();
+  // A cleared composer belongs to one submission until another edit, send,
+  // conversation switch or unmount. Never replace a newer draft on late failure.
+  const pendingSend = useRef<{ edited: boolean } | null>(null);
+  const hasDraft = Boolean(
+    input || replyQuote || domSnippets.length || hasPendingAttachments || selectedSessions?.length
+  );
+  useLayoutEffect(() => {
+    if (hasDraft && pendingSend.current) pendingSend.current.edited = true;
+  }, [hasDraft]);
+  useLayoutEffect(() => {
+    return () => {
+      pendingSend.current = null;
+    };
+  }, [conversationContext?.conversation_id]);
 
   // 注册处理器以接收来自预览面板的文本 / Register handler to receive text from preview panel
   useEffect(() => {
@@ -841,6 +859,7 @@ const SendBox: React.FC<{
   }, [input, isInputFocused, isMobile, isSingleLine, syncHighlightTextMetrics]);
 
   const handleTextAreaChange = (value: string) => {
+    if (pendingSend.current) pendingSend.current.edited = true;
     if (historyNavigationIndex !== null) {
       historyDraftRef.current = null;
       setHistoryNavigationIndex(null);
@@ -1615,18 +1634,41 @@ const SendBox: React.FC<{
 
     // 立即清空输入框，避免异步 onSend 完成后覆盖用户新输入
     // Clear input immediately to prevent async onSend completion from overwriting new user input
+    const submission = { edited: false };
+    pendingSend.current = submission;
     setInput('');
     clearDomSnippets();
     setReplyQuote(null);
 
+    const restoreDraft = (filesCleared: boolean) => {
+      if (pendingSend.current !== submission || submission.edited) return;
+      // Restore the editable components individually. finalMessage already
+      // includes markup and would duplicate a quote or snippet on retry.
+      setInput(input);
+      if (replyQuote) setReplyQuote(replyQuote);
+      for (const snippet of domSnippets) addDomSnippet(snippet.tag, snippet.html);
+      if (filesCleared) {
+        onRestoreFiles?.();
+        if (selectedSessions?.length) onSelectedSessionsChange?.(selectedSessions);
+      }
+    };
+
     onSend(finalMessage)
       .then((result) => {
-        if (result === false) {
-          setInput(finalMessage);
-        }
+        if (result === false) restoreDraft(false);
       })
-      .catch(() => {})
+      .catch((error: unknown) => {
+        if (pendingSend.current !== submission) return;
+        restoreDraft(true);
+        // Ordinary send errors are already surfaced by the platform. A busy
+        // conflict is deliberately quiet there for the separate queue runner.
+        const busy = classifyConversationBusyError(error);
+        if (busy?.kind === 'active_turn') message.warning(t('conversation.commandQueue.midturnBlocked'));
+        if (busy?.kind === 'runtime_unavailable') message.warning(t('acp.send.failed', { error: busy.backendMessage }));
+      })
       .finally(() => {
+        if (pendingSend.current && pendingSend.current !== submission) return;
+        pendingSend.current = null;
         setIsLoading(false);
       });
   };

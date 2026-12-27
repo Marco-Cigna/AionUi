@@ -96,6 +96,7 @@
   "askOtherPlaceholder": "Digite sua resposta",
   "requestDetails": "Detalhes da solicitação:",
   "delivery": {
-    "pending": "Não lido"
+    "pending": "Não lido",
+    "failed": "Falha na entrega"
   }
 }

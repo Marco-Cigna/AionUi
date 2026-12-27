@@ -397,11 +397,15 @@ export function stubProvider<Data, Params = undefined>(name: string, defaultValu
 
 type WsCallback = (data: unknown) => void;
 const REALTIME_RECONNECTED_EVENT = 'realtime.reconnected';
+const WS_CONNECT_TIMEOUT_MS = 15_000;
+const WS_IDLE_MS = 10_000;
+const WS_PROBE_TIMEOUT_MS = 5_000;
 const wsListeners = new Map<string, Set<WsCallback>>();
 let ws: WebSocket | null = null;
 let wsReconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let wsReconnectAttempt = 0;
 let wsHasOpened = false;
+let wsMissedHandshake = false;
 
 function dispatchWsEvent(eventName: string, payload: unknown): void {
   const handlers = wsListeners.get(eventName);
@@ -431,28 +435,78 @@ function ensureWs(): void {
     ws = new WebSocket(url);
   } catch (e) {
     console.error('[ensureWs] WebSocket constructor threw:', e);
+    wsMissedHandshake = true;
     scheduleWsReconnect();
     return;
   }
 
   const current = ws;
+  const started = Date.now();
+  let lastFrame = started;
+  let awaitingFrame = false;
+  // A dropped server-side subscription can still look OPEN in Chromium. Use
+  // one timer per connection, with no timer churn during a burst of deltas.
+  let timer = setTimeout(expire, WS_CONNECT_TIMEOUT_MS);
+
+  function detach() {
+    clearTimeout(timer);
+    if (ws !== current) return false;
+    ws = null;
+    wsMissedHandshake = true;
+    dispatchWsEvent('realtime.disconnected', undefined);
+    return true;
+  }
+
+  function expire() {
+    if (!detach()) return;
+    console.warn('[ensureWs] Replacing an unresponsive realtime connection');
+    // Never wait for the broken socket's close event to start recovery.
+    scheduleWsReconnect();
+    try {
+      current.close();
+    } catch {
+      // The connection has already been retired.
+    }
+  }
+
+  function checkProgress() {
+    if (ws !== current) return;
+    if (awaitingFrame || current.readyState !== WebSocket.OPEN) return expire();
+    const remaining = WS_IDLE_MS - Math.max(0, Date.now() - lastFrame);
+    if (remaining > 0) {
+      timer = setTimeout(checkProgress, remaining);
+      return;
+    }
+    awaitingFrame = true;
+    timer = setTimeout(checkProgress, WS_PROBE_TIMEOUT_MS);
+    try {
+      current.send(JSON.stringify({ name: 'realtime.ping', data: {} }));
+    } catch {
+      expire();
+    }
+  }
 
   current.addEventListener('open', () => {
+    if (ws !== current) return;
+    clearTimeout(timer);
+    lastFrame = Date.now();
+    timer = setTimeout(checkProgress, WS_IDLE_MS);
     console.debug('[ensureWs] CONNECTED');
     const isReconnect = wsHasOpened;
     wsHasOpened = true;
     wsReconnectAttempt = 0;
     if (isReconnect) {
       dispatchWsEvent(REALTIME_RECONNECTED_EVENT, { timestamp: Date.now() });
+    } else if (wsMissedHandshake || lastFrame - started >= 1000) {
+      // HTTP history may have completed before the first subscription.
+      dispatchWsEvent('realtime.deliveryGap', {});
     }
+    wsMissedHandshake = false;
   });
 
   current.addEventListener('close', (e) => {
+    if (!detach()) return;
     console.debug('[ensureWs] CLOSED code=' + e.code + ' reason=' + e.reason);
-    if (ws === current) {
-      ws = null;
-      dispatchWsEvent('realtime.disconnected', undefined);
-    }
     if (e.code === WS_CLOSE_POLICY_VIOLATION) {
       // Auth policy violation (expired/missing session). Blindly reconnecting with
       // the same dead cookie is the #4124 loop — refresh once and only reconnect if
@@ -465,11 +519,13 @@ function ensureWs(): void {
   });
 
   current.addEventListener('error', (e) => {
+    if (ws !== current) return;
     console.error('[ensureWs] ERROR', e);
     current.close();
   });
 
   current.addEventListener('message', (event: MessageEvent) => {
+    if (ws !== current) return;
     try {
       const msg = JSON.parse(event.data as string) as {
         name?: string;
@@ -481,6 +537,9 @@ function ensureWs(): void {
       const payload = msg.data ?? msg.payload;
       if (process.env.NODE_ENV === 'development') console.debug('[WS:msg]', eventName);
       if (eventName) {
+        lastFrame = Date.now();
+        awaitingFrame = false;
+        if (eventName === 'realtime.pong') return;
         dispatchWsEvent(eventName, payload);
       }
     } catch {
@@ -490,7 +549,7 @@ function ensureWs(): void {
 }
 
 function scheduleWsReconnect(): void {
-  if (wsReconnectTimer) return;
+  if (wsReconnectTimer || ws) return;
   const delay = Math.min(1000 * Math.pow(2, wsReconnectAttempt), 30000);
   wsReconnectAttempt++;
   wsReconnectTimer = setTimeout(() => {
